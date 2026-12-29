@@ -110,6 +110,8 @@ fn the_graph_gives_the_port_that_was_edited() {
         st.pending.push_back(CommandKind::Select(Some("P".into())));
         st.drain_actions();
         let mut h = super::op_graph_edit::graph(st);
+        let at = h.state().op_graph_layout.to_global.expect("a view") * h.get_by_role_and_label(Role::SpinButton, label).rect().center();
+        assert!(h.ctx.content_rect().contains(at), "{label} at {at:?} is outside the window");
         super::op_graph_edit::type_into(&mut h, label, text);
         h.state_mut().drain_actions();
         assert_eq!(feeds(h.state(), "P"), want, "{label}: {}", *h.state().status);
