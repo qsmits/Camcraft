@@ -104,6 +104,9 @@ fn the_graph_gives_the_port_that_was_edited() {
     ] {
         let mut st = document();
         st.debug_op_graph = true;
+        // Without a helix each field of the graph stands inside the window.
+        mcp(&mut st, "edit_operation", json!({ "name": "P", "params": { "entry": "plunge" } }));
+        assert_eq!(feeds(&st, "P"), NEW);
         st.pending.push_back(CommandKind::Select(Some("P".into())));
         st.drain_actions();
         let mut h = super::op_graph_edit::graph(st);
