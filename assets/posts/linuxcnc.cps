@@ -53,7 +53,7 @@ declaredOptions = {
     type: "enum",
     title: "Retract before tool change and at the end",
     group: "Machine",
-    description: "How Z goes up before each tool change and at the program end. G53 uses the machine file's safe Z (machine coordinates); G28 / G30 move Z only to the control's stored position; None leaves it to the control (the INI tool-change position or the M6 remap)",
+    description: "How Z goes up before each tool change and at the program end. G53 uses the machine file's safe Z (machine coordinates); G28 / G30 move Z only to the control's stored position; None leaves it to the control (the INI tool-change position or the M6 remap), and a stop between two setups is then refused",
     choices: [
       { id: "g53", title: "G53 G0 Z (machine file's safe Z)" },
       { id: "g28", title: "G28 stored position (Z only)" },
@@ -140,7 +140,7 @@ var seatKnown = false;     // #994: this section moved, so the stream's Start is
 var hopZ = null;           // #1028: the section's RetractPlane (its hop), null when unstated
 var clearZ = null;         // #1614: the section's ClearancePlane, null when unstated
 var afterAsk = "";         // the section's PARAM AfterOperation, none when unstated
-var setupNext = "";        // the section's PARAM SetupChange: the setup the program changes to after it
+var setupNext = null;      // the section's PARAM SetupChange: the setup the program changes to after it; null: none, "": a name that cleans to nothing
 var coolant = "";          // the M-code this section started, if any
 var coolantAsk = "flood";  // the section's PARAM Coolant (#112), flood when unstated
 var sectionOpen = false;   // preamble written (a legacy .cl carries no SECTION)
@@ -752,14 +752,18 @@ function endPreamble() {
 
 // The op's after-action, written once its spindle has stopped: M1 / M0
 // from PARAM AfterOperation. At a setup change (PARAM SetupChange) Z goes
-// up first and a (MSG, ..) names the next setup (LinuxCNC "Messages"). A
+// up first and a (MSG, ..) names the next setup (LinuxCNC "Messages"); the
+// Retract option None states no height, so there the change is refused by
+// name: the control moves Z at M6, not at M0 / M1 (#9835). A
 // trip home is refused by name: G28 / G30 go to stored positions this
 // post cannot see.
 function afterOp() {
   var ask = afterAsk;
   var next = setupNext;
   afterAsk = "";
-  setupNext = "";
+  setupNext = null;
+  // #9835: a setup change stops the program, also with no ask beside it.
+  if (next !== null && (!ask || ask === "none")) ask = "stop";
   if (!ask) return;
   if (ask !== "optional-stop" && ask !== "stop") {
     msg(ask === "home"
@@ -767,9 +771,13 @@ function afterOp() {
       : "unknown after-operation ask " + ask);
     return;
   }
-  if (next) {
-    liftZ();
-    block(["(MSG, SETUP CHANGE - NEXT: " + next + ")"]);
+  if (next !== null) {
+    if (retractMode() === "none") {
+      msg("the program changes to setup '" + (next || "UNNAMED SETUP") + "'" + (secOp ? " after operation " + secOp : "") + ", and the Retract option None states no height to lift Z to before the stop - choose G53, G28 or G30, or choose One file per setup or Run straight on under Between setups");
+      return;
+    }
+    if (!liftZ()) return;   // refused by name: no stop where Z did not go up
+    block(["(MSG, SETUP CHANGE - NEXT: " + (next || "UNNAMED SETUP") + ")"]);
   }
   block([ask === "stop" ? "M0" : "M1"]);
   loadedTool = null;         // the operator may remove the tool at either stop

@@ -296,11 +296,7 @@ pub fn rotary_axis_of(
     use crate::operation::{OpParams, SrcRef};
     // #6462: the guided passes read their axis the flow band's way.
     let flow = matches!(op.params, OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. });
-    if !matches!(
-        op.params,
-        OpParams::RotaryContour { .. } | OpParams::RotaryParallel { .. } | OpParams::RotaryOffset { .. }
-    ) && !flow
-    {
+    if !crate::fixture_lone_table::turns_about_its_own_line(&op.params) {
         return None;
     }
     // #2826: the flow band's source is its picked chains, so the
@@ -345,13 +341,16 @@ fn axis_unit(a: &crate::machine::AxisLimits) -> Option<[f64; 3]> {
 ///
 /// A table that turns about a different line in the same move (a B table under an A head, at
 /// B180) is not read here: the post gate takes such steel to `fixture_table_head` (#9778).
+/// A kind with no line of its own (3+2) takes the line of a table that is the only rotary (#9833).
 #[must_use]
 pub fn fixed_rotary_axis_of(
     world: &World,
     op: &crate::schema::Operation,
 ) -> Option<camcraft_sim::verify::RotaryAxis> {
     use crate::posting::index_swing::{RotaryLine, rotary_line};
-    let ax = rotary_axis_of(world, op)?;
+    let Some(ax) = rotary_axis_of(world, op) else {
+        return crate::fixture_lone_table::line_of(world, op);
+    };
     let (_, machine) = crate::machine::of_setup(world, op.setup.as_deref());
     let Some(m) = machine else {
         return Some(ax);

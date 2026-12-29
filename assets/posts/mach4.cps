@@ -52,7 +52,7 @@ var sRpm = 0, spinRev = false;
 var orgX = 0, orgY = 0, orgZ = 0;
 var wcsWord = "G54", wcsIndex = 1;
 var setupName = "", setupSaid = "", opName = "", opKind = "";
-var coolantAsk = "flood", coolantOp = "", coolant = "", afterAsk = "", setupNext = "";
+var coolantAsk = "flood", coolantOp = "", coolant = "", afterAsk = "", setupNext = null;
 
 var toolWait = false, spindleWait = false, spindleOn = false, isFirstTool = true;
 var toolManual = false, manualIn = null, manualName = "";
@@ -712,18 +712,21 @@ function onSectionEnd() {
   coolantAsk = "flood";
   kindProbe = false;
   probeSection = false;
+  // #9835: a setup change (null: none, "": a name that cleans to nothing)
+  // stops the program, also with no ask beside it.
+  if (setupNext !== null && (!afterAsk || afterAsk === "none")) afterAsk = "stop";
   if (afterAsk) {
     loadedTool = null;  // #3565: the operator can take the tool out at a stop
     if (coolant) { block(["M9"]); coolant = ""; }
     if (spindleOn) { block(["M5"]); spindleOn = false; if (sRpm > 0) spindleWait = true; }
-    if (setupNext && (afterAsk === "optional-stop" || afterAsk === "stop")) {
+    if (setupNext !== null && (afterAsk === "optional-stop" || afterAsk === "stop")) {
       safeRetractBlock();
-      note("SETUP CHANGE - NEXT: " + setupNext);
+      note("SETUP CHANGE - NEXT: " + (setupNext || "UNNAMED SETUP"));
     }
     if (afterAsk === "optional-stop") block(["M1"]);
     else if (afterAsk === "stop") block(["M0"]);
     else if (afterAsk === "home") { safeRetractBlock(); homedAt = linesWritten(); }
-    afterAsk = ""; setupNext = "";
+    afterAsk = ""; setupNext = null;
   }
 }
 

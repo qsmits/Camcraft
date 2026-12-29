@@ -67,6 +67,22 @@ fn a_turn_inside_a_move_stays_within_its_pad() {
     }
 }
 
+/// The head letter runs with the table inside one move: each piece leans at its own fraction.
+#[test]
+fn the_head_leans_with_the_table_inside_a_move() {
+    let at = [40.0, 0.0, 20.0];
+    let path = Toolpath::new(vec![posed(at, at, [0.0; 3]), posed(at, at, [60.0, 90.0, 0.0])]);
+    let poses = [TablePose { table: 0.0, head: 0.0 }, TablePose { table: 90.0, head: 60.0 }];
+    let m = machine_path(&path, &poses, HeadTilt::A, PIVOT).expect("read");
+    let turned = &m.path.moves[1..];
+    assert!(turned.len() > 4);
+    for (j, mv) in turned.iter().enumerate() {
+        let (s, c) = (60.0 * (j as f64 + 1.0) / turned.len() as f64).to_radians().sin_cos();
+        let a = mv.axis.expect("posed");
+        near(Point3::new(a[0], a[1], a[2]), [0.0, -s, c]);
+    }
+}
+
 #[test]
 fn what_cannot_be_read_is_refused_by_name() {
     let good = posed([0.0; 3], [1.0, 0.0, 0.0], [-60.0, 180.0, 0.0]);

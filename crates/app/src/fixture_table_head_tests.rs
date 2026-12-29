@@ -72,12 +72,16 @@ fn the_steel_grows_by_the_pad() {
     let stack = camcraft_tools::holder_profile::HolderStack::cylinder(&tool);
     // The holder ends at X10. The box starts 0.5 mm past it.
     let steel = FixtureBox { min: Point3::new(10.5, -5.0, 22.0), max: Point3::new(20.0, 5.0, 35.0) };
-    let hits = |pad: f64| {
-        let run = MachinePath { path: at_x0(), source: vec![7], pad };
-        standing_hits(&run, (&tool, &stack), &[steel], None, &[], 0.0)
-    };
-    assert_eq!(hits(0.0), vec![], "clear of the holder");
-    assert!(matches!(hits(1.0)[..], [Warning::FixtureHit { at: 7, .. }]), "{:?}", hits(1.0));
+    // The same box with its closed mesh: a mesh only acquits, and must not acquit inside the pad.
+    let mesh = MeshedFixture::new("Clamp", steel, crate::geometry::cube(steel.min, steel.max).facets);
+    for (kind, meshes) in [("box", &[][..]), ("mesh", std::slice::from_ref(&mesh))] {
+        let hits = |pad: f64| {
+            let run = MachinePath { path: at_x0(), source: vec![7], pad };
+            standing_hits(&run, (&tool, &stack), &[steel], None, meshes, 0.0)
+        };
+        assert_eq!(hits(0.0), vec![], "{kind}: clear of the holder");
+        assert!(matches!(hits(1.0)[..], [Warning::FixtureHit { at: 7, .. }]), "{kind}: {:?}", hits(1.0));
+    }
 }
 
 /// One upright feed along Y at X0.
@@ -118,11 +122,13 @@ fn a_pair_that_states_one_rotary_only_is_refused_by_name() {
 fn a_table_line_that_cannot_be_read_is_refused_by_name() {
     let no_pair = "its A and B rotaries do not turn about X and Y";
     let not_level = "the line of its table rotary is not along +X or +Y";
+    let head_off = "the line of its head rotary is not along +X or +Y";
     let moved = "moves the line off the WCS origin";
     let h = std::f64::consts::FRAC_1_SQRT_2;
-    let rows: [(&str, Result<bool, String>); 4] = [
+    let rows: [(&str, Result<bool, String>); 5] = [
         (no_pair, said(|_, b| b.axis = Some([0.0, h, h]))),
         (not_level, said(|_, b| b.axis = Some([0.03, 0.9995, 0.0]))),
+        (head_off, said(|a, _| a.axis = Some([0.9995, 0.03, 0.0]))),
         (moved, said(|_, b| b.pivot = Some([1.0, 0.0, 0.0]))),
         (moved, said(|_, b| b.offset = Some([0.0, 0.0, 1.0]))),
     ];

@@ -329,6 +329,22 @@ fn only_a_stated_work_turning_rotary_acquits_the_machine_table() {
     assert_eq!(fixed_hits(&world, tip, axis, None, &table), 1, "the A table unstated does not");
 }
 
+/// #9833: the law of a lone table is for 3+2 only. A rotary operation keeps
+/// the reading about its own line: the tip stands at Y29.7 Z7 with the tool
+/// upright. A block on the cutter there is struck, and one at the tip in the
+/// frame of the part is not.
+#[test]
+fn a_rotary_operation_on_a_lone_table_keeps_its_own_line() {
+    let (world, _h, _) = seam_world();
+    crate::machine::set(&world, "microarc.mch", Some(&machine(None)));
+    let (s, c) = 80.0_f64.to_radians().sin_cos();
+    let (tip, axis) = ((Point3::new(-2.0, 12.0, -28.0), Point3::new(2.0, 12.0, -28.0)), [0.0, s, c]);
+    let block = |y: f64, z: f64| [FixtureBox { min: Point3::new(-2.0, y - 2.0, z - 2.0), max: Point3::new(2.0, y + 2.0, z + 2.0) }];
+    let (y, z) = (12.0 * c + 28.0 * s, 12.0 * s - 28.0 * c);
+    assert_eq!(fixed_hits(&world, tip, axis, None, &block(y, z + 5.0)), 1, "on the cutter at the turned pose");
+    assert_eq!(fixed_hits(&world, tip, axis, None, &block(12.0, -28.0)), 0, "at the tip of the part frame");
+}
+
 /// #9702: the shipped mill-turn has its head inside the spindle C, so its
 /// C states that it does not turn the part. With C at rest the path alone
 /// gives no C line; the law takes it from the machine, and with no line it

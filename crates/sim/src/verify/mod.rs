@@ -417,7 +417,7 @@ pub use laws::{
 };
 pub use workholding::{
     bands_vs_workholding, bands_vs_workholding_held, rapids_vs_workholding,
-    rapids_vs_workholding_held, Workholding,
+    rapids_vs_workholding_held, unstated_on_line, Workholding,
 };
 pub use body_bands::{BodyBands, NeckBands, BODY_BANDS_CAP};
 pub use probe::Cutter;

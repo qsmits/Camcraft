@@ -145,11 +145,18 @@ fn a_rotary_that_does_not_state_what_it_turns_is_read_as_a_table() {
         c.ok("open_project", json!({ "path": old.display().to_string() }));
         c.ok("generate", json!({}));
 
-        // No figure, or one along the line: posts as before.
+        // No figure: the machine table stands still, and nothing says about which line the part turns
+        // (#9833). Refused by name, and no file.
+        let _ = std::fs::remove_file(&nc);
         let (err, body) = c.call("post", json!({ "output": nc.display().to_string(), "post": post }));
-        assert!(!err, "{post}, no figure: {body}");
-        let none = std::fs::read_to_string(&nc).expect("the posted program");
-        if posted(&mut c, &nc, post, [5.0, 0.0, 0.0]).as_ref() != Ok(&none) {
+        let why = body.to_string();
+        if !err || nc.exists() || !["is not judged", "does not state its WCS origin", "load the machine again"].iter().all(|t| why.contains(t)) {
+            wrong.push(format!("{post}, no figure: {why}"));
+        }
+        // On the line, and along it: the same program.
+        let on = posted(&mut c, &nc, post, [0.0; 3]).expect("on the line: posts");
+        assert!(on.contains("A90") || on.contains("A-90"), "{post}: the flat is cut at A90:\n{on}");
+        if posted(&mut c, &nc, post, [5.0, 0.0, 0.0]).as_ref() != Ok(&on) {
             wrong.push(format!("{post}: a figure along the line changes the answer"));
         }
         match posted(&mut c, &nc, post, [5.0, 0.0, 10.0]) {

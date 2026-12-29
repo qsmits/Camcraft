@@ -104,6 +104,8 @@ pub fn op_hits_at(
     // above its neck start).
     let holder = crate::tool_body::stack(&tool.geom(), body.as_ref()).with_neck(neck);
     let geom = crate::undercut::fixture_geom(&tool);
+    // #9833: a table alone that cannot give the frame of the steel that stands still.
+    crate::fixture_lone_table::judged(world, op, path, (&geom, &holder), &wh, spindle, (meshes, swell))?;
     let mut hits = padded_hits(path, (&geom, &holder), &wh, spindle, meshes, (operation::GOUGE_TOL, swell));
     if let Some(run) = &machine_run {
         for w in crate::fixture_table_head::standing_hits(run, (&geom, &holder), fixed, spindle, meshes, swell) {

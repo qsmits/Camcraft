@@ -53,7 +53,7 @@ fn on_machine(m: &Machine, path: &Toolpath, pivot: impl FnOnce() -> [f64; 3]) ->
 }
 
 /// True when a move of `path` stands off the upright.
-fn leans(path: &Toolpath) -> bool {
+pub(crate) fn leans(path: &Toolpath) -> bool {
     path.moves.iter().any(|mv| mv.axis.is_some_and(|a| !crate::cl::is_vertical(&a)))
 }
 
@@ -86,6 +86,11 @@ fn table_and_head(m: &Machine) -> Option<(HeadTilt, &AxisLimits)> {
     }
 }
 
+/// True when the line of rotary `a` stands on the positive world axis `k` (0 is X, 1 is Y).
+fn along(a: &AxisLimits, k: usize) -> bool {
+    matches!(index_swing::rotary_line(a), RotaryLine::Horizontal(u) if u[k] >= 1.0 - 1e-9)
+}
+
 fn read(m: &Machine, tilt: HeadTilt, table: &AxisLimits, path: &Toolpath, pivot: Point3) -> Result<Option<MachinePath>, String> {
     if !leans(path) {
         return Ok(None); // the letters stay at zero
@@ -113,13 +118,16 @@ fn read(m: &Machine, tilt: HeadTilt, table: &AxisLimits, path: &Toolpath, pivot:
     if poses.iter().all(|p| p.table == 0.0) {
         return Ok(None);
     }
-    let level = match (tilt, index_swing::rotary_line(table)) {
-        (HeadTilt::A, RotaryLine::Horizontal(u)) => u[1] >= 1.0 - 1e-9,
-        (HeadTilt::B, RotaryLine::Horizontal(u)) => u[0] >= 1.0 - 1e-9,
-        _ => false,
+    let (table_on, head_on) = match tilt {
+        HeadTilt::A => (1, 0),
+        HeadTilt::B => (0, 1),
     };
-    if !level {
+    if !along(table, table_on) {
         return Err("the line of its table rotary is not along +X or +Y".to_owned());
+    }
+    // `has_pair` takes a line that stands a little off X or Y; `machine_path` leans the tool about the exact one.
+    if !pair(m).is_some_and(|(a, b)| along(if tilt == HeadTilt::A { a } else { b }, head_on)) {
+        return Err("the line of its head rotary is not along +X or +Y".to_owned());
     }
     if index_swing::off_origin(table) {
         return Err("the stated pivot or offset of its table rotary moves the line off the WCS origin".to_owned());

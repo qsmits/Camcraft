@@ -14,7 +14,8 @@
 //! between_setups), post::engine (SetupChange
 //! refusal), assets/posts fanuc.cps and tormach.cps. Submodules: early.rs
 //! (#7054 option refusals first), changer.rs (#7128 app::posting_mounts
-//! machine_checks, the changer capacity per output file).
+//! machine_checks, the changer capacity per output file), every_mill_post.rs
+//! (#9835 assets/posts, each mill post at a setup change).
 //! Lane shape (M4.4): all tests here run in seconds.
 
 // #7054: the option refusals come before the long checks.
@@ -29,6 +30,9 @@ mod split_note;
 // #7417: two outputs that reach one file are refused by name.
 #[path = "between_setups/shared_file.rs"]
 mod shared_file;
+// #9835: each mill post lifts, names the next setup and stops, or refuses.
+#[path = "between_setups/every_mill_post.rs"]
+mod every_mill_post;
 
 use flecs_ecs::prelude::World;
 

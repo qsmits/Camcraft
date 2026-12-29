@@ -117,7 +117,7 @@ var hopZ = null;           // #1028: the section's RetractPlane (its hop), null 
 var coolant = "";          // the M-code this program started, if any
 var coolantAsk = "flood";  // the section's PARAM Coolant (#112), flood when unstated
 var afterAsk = "";         // the section's PARAM AfterOperation (#110), none when unstated
-var setupNext = "";        // the section's PARAM SetupChange (#1532): the setup the program changes to after it
+var setupNext = null;      // the section's PARAM SetupChange (#1532): the setup the program changes to after it; null: none, "": a name that cleans to nothing
 var homedAt = -1;          // linesWritten() just after a trip home (#504): onClose skips its own home when nothing followed
 var coolantOp = "";        // the section's OperationName, for refusals (#150)
 var sectionOpen = false;   // preamble written (a legacy .cl carries no SECTION)
@@ -1025,9 +1025,11 @@ function afterOp() {
   var ask = afterAsk;
   var next = setupNext;
   afterAsk = "";
-  setupNext = "";
+  setupNext = null;
+  // #9835: a setup change stops the program, also with no ask beside it.
+  if (next !== null && (!ask || ask === "none")) ask = "stop";
   if (!ask) return;
-  if (next && (ask === "optional-stop" || ask === "stop")) {
+  if (next !== null && (ask === "optional-stop" || ask === "stop")) {
     // #1532: a setup change - Z up to its reference point, clear of
     // the part, then say what comes next before the stop.
     // #4511: a reference return under G43.4 is not safe. Cancel TCPM
@@ -1039,14 +1041,14 @@ function afterOp() {
         var why = !cancellationVerified()
           ? "the machine does not declare '" + TCP_CANCEL_VERIFIED + "' in controller.identity.installed_options, so the cancellation motion is not verified for this installation"
           : "the section's last move is not a rapid to its stated clearance plane";
-        throw new Error("Fanuc: " + coolantWho() + "the setup change to '" + next + "' after a G43.4 section cannot cancel compensation safely: " + why +
+        throw new Error("Fanuc: " + coolantWho() + "the setup change to '" + (next || "UNNAMED SETUP") + "' after a G43.4 section cannot cancel compensation safely: " + why +
           " - refusing the program; post a verified clearance exit and declare the verified installation before a setup-change stop");
       }
       block(["G49"]); tcpmOn = false;
     }
     retractHome(false);
     if (optStr("safeRetract", "G28") !== "G53") block(["G90"]);
-    note("SETUP CHANGE - NEXT: " + next);
+    note("SETUP CHANGE - NEXT: " + (next || "UNNAMED SETUP"));
   }
   if (ask === "optional-stop") { block(["M1"]); return; }
   if (ask === "stop") { block(["M0"]); return; }
