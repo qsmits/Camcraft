@@ -10,7 +10,8 @@
 use flecs_ecs::prelude::World;
 
 use super::rehearsal::Rehearsal;
-use super::seat_supports::{self, Along};
+use super::seat_left;
+use super::seat_supports::{self, Stack};
 use crate::commands::{BatchCommand, Command, CommandError, MoveFixture, RefitModVise, SetAccessory, SetVise};
 use crate::schema::FixtureDef;
 use crate::seat_check::{self, Finding, Level, Step};
@@ -64,13 +65,11 @@ impl SeatFixture {
         if r.is_vise(name)
             && let Some((_, why)) = r.clash()
         {
-            let and = left.filter(|l| !l.contains(&why)).map(|l| format!("; {l}")).unwrap_or_default();
+            let and: String = left.iter().filter(|l| !l.contains(&why)).map(|l| format!("; {l}")).collect();
             return Err(CommandError::Invalid(format!("'{name}' cannot be seated again as it is: {why}{and}")));
         }
-        if r.is_vise(name) {
-            let said: Vec<String> = left.into_iter().chain(seat_supports::new_gaps(world, &r, setup)).collect();
-            left = Some(said.join("; ")).filter(|s| !s.is_empty());
-        }
+        left.extend(seat_left::words(world, r.world(), setup, r.is_vise(name)));
+        let left = Some(left.join("; ")).filter(|s| !s.is_empty());
         // CamCraft puts it there: what stands then is on its record.
         r.record(name, true);
         r.settle(&r.with_steel());
@@ -84,7 +83,7 @@ impl SeatFixture {
         &self.moved
     }
 
-    /// Why the fixtures under the vise did not go along, and each gap that the step leaves.
+    /// Why the fixtures under the vise did not go along, and what the step leaves wrong (`seat_left`).
     #[must_use]
     pub fn left(&self) -> Option<&str> {
         self.left.as_deref()
@@ -97,23 +96,37 @@ impl SeatFixture {
     }
 }
 
-/// The steps on a twin, with the stack under the vise when that can go along; else
-/// without it, and why it stays.
-fn tried(world: &World, setup: Option<&str>, finding: &Finding) -> Result<(Rehearsal, Option<String>), CommandError> {
-    let all = |r: &mut Rehearsal| finding.steps.iter().try_for_each(|step| run(r, step));
-    let left = match seat_supports::of(world, setup, finding) {
-        Along::Nothing => None,
-        Along::Stays(why) => Some(why),
-        Along::Moves(stack) => {
-            let mut r = Rehearsal::of(world, setup);
-            match stack.run(&mut r).and_then(|()| all(&mut r)).map_or_else(|e| Some(e.to_string()), |()| stack.wrong(&r, setup)) {
-                None => return Ok((r, None)),
-                why => why,
-            }
-        }
+/// The steps on a twin, with each stack under a vise that can go along, and why each
+/// other one stays.
+fn tried(world: &World, setup: Option<&str>, finding: &Finding) -> Result<(Rehearsal, Vec<String>), CommandError> {
+    let steps = |r: &mut Rehearsal, with: &[&Stack]| {
+        with.iter().try_for_each(|stack| stack.run(r))?;
+        finding.steps.iter().try_for_each(|step| match step {
+            // It went with its stack: its own step would take it back sideways, out of its hole.
+            Step::Move(n, _) if with.iter().any(|stack| stack.has(n)) => r.keeps_its_shape(n),
+            _ => run(r, step),
+        })
     };
+    let attempt = |with: &[&Stack]| {
+        let mut r = Rehearsal::of(world, setup);
+        let why = steps(&mut r, with).map_or_else(|e| Some(e.to_string()), |()| seat_supports::wrong(with, &r, setup));
+        why.map_or(Ok(r), Err)
+    };
+    let (go, mut left) = seat_supports::of(world, setup, finding);
+    let mut go: Vec<&Stack> = go.iter().collect();
+    while !go.is_empty() {
+        let why = match attempt(&go) {
+            Ok(r) => return Ok((r, left)),
+            Err(why) => why,
+        };
+        // The one that keeps the others from going stays. The stack of the seated vise is
+        // the first, and it is given up last.
+        let without = |i: usize| go.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, s)| *s).collect::<Vec<_>>();
+        let out = (0..go.len()).rev().find(|&i| go.len() > 1 && attempt(&without(i)).is_ok()).unwrap_or(go.len() - 1);
+        left.push(go.remove(out).stays(&why));
+    }
     let mut r = Rehearsal::of(world, setup);
-    all(&mut r)?;
+    steps(&mut r, &[])?;
     Ok((r, left))
 }
 

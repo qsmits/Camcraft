@@ -10,8 +10,12 @@
 //!   off under the part, a fixture can be missing.
 //! - **Down only where the machine states its table**, and not below it. No fixture and no
 //!   other fact of the document says what is under the lowest fixture.
-//! - **What stays is said**, with each gap that the step leaves. The stack check of the post
-//!   (`fixture_stack`) holds that gap as before.
+//! - **A second vise with nothing in it** goes up with the vise that is seated (the check
+//!   gives that step). On the same stack it goes the whole way of the stack and keeps its
+//!   hole. On a stack of its own that stack goes up with it, never sideways, and each stack
+//!   goes or stays by itself.
+//! - **What stays is said**, with all that the step leaves wrong (`seat_left`). The stack
+//!   check of the post (`fixture_stack`) holds a gap as before.
 //!
 //! Provenance: our own design; a vise that is bolted to a subplate or stands on a riser is
 //! plain shop practice (machine-tool handbooks).
@@ -19,8 +23,9 @@
 use flecs_ecs::prelude::World;
 
 use super::rehearsal::Rehearsal;
+use super::seat_left::bolted_to;
 use crate::commands::{CommandError, MoveFixture};
-use crate::fixture_stack::rests::{open_gaps, rests};
+use crate::fixture_stack::rests::rests;
 use crate::geometry::{Aabb, Point3};
 use crate::held_stock::{self, TOL};
 use crate::plate::mount;
@@ -34,110 +39,95 @@ pub(super) struct Stack {
     names: Vec<String>,
     /// Those that no other fixture of the stack carries by its bolts.
     lead: Vec<String>,
+    /// The vises of it that the finding moves also when the stack stays.
+    spare: Vec<String>,
     by: Point3,
-}
-
-/// What comes along with a vise.
-pub(super) enum Along {
-    /// Nothing is under it, or that is right where it is.
-    Nothing,
-    Moves(Stack),
-    /// Why the stack stays.
-    Stays(String),
 }
 
 fn pose(world: &World, name: &str) -> Option<Location> {
     model::find_by_name(world, name).and_then(|e| model::transform_of(world, &e))
 }
 
-fn bolted_to(world: &World, name: &str) -> Option<String> {
-    let e = model::find_by_name(world, name)?;
-    fixture::def_of(world, &e)?.plate.mount.map(|m| m.plate)
+/// Who stands on whom in one setup, by contact and by bolts: the upper one first.
+struct Tree {
+    on: Vec<(String, String)>,
+    /// What the finding moves itself, the vise that is seated first of all.
+    own: Vec<String>,
 }
 
-/// `'a'`, or `'a', 'b'`.
-fn quoted(names: &[String]) -> String {
-    format!("'{}'", names.join("', '"))
+impl Tree {
+    /// All that `seeds` stand on, with what stands on that. What the finding moves for the
+    /// seated vise is asked for what is under it only, and is no part of the answer.
+    fn stack(&self, seeds: &[String]) -> Vec<String> {
+        let own = |n: &String| self.own.contains(n);
+        let mut names: Vec<String> = seeds.iter().filter(|n| !own(n)).cloned().collect();
+        let mut ask = seeds.to_vec();
+        while let Some(n) = ask.pop() {
+            let under = self.on.iter().filter(|(up, _)| *up == n).map(|(_, low)| low);
+            let over = self.on.iter().filter(|(_, low)| *low == n && !own(&n)).map(|(up, _)| up);
+            for next in under.chain(over) {
+                if !own(next) && !names.contains(next) {
+                    names.push(next.clone());
+                    ask.push(next.clone());
+                }
+            }
+        }
+        names.sort();
+        names
+    }
 }
 
-fn stays(names: &[String], why: &str) -> String {
-    format!("{} {}: {why}", quoted(names), if names.len() == 1 { "stays where it is" } else { "stay where they are" })
-}
-
-/// The stack under the vise that `finding` moves in `setup`.
-pub(super) fn of(world: &World, setup: Option<&str>, finding: &Finding) -> Along {
+/// The stacks that go along with the vise that `finding` moves in `setup`, its own one
+/// first, and why each other one stays.
+pub(super) fn of(world: &World, setup: Option<&str>, finding: &Finding) -> (Vec<Stack>, Vec<String>) {
+    let (mut go, mut stay) = (Vec::new(), Vec::new());
     let name = finding.fixture.as_str();
-    let vise = model::find_by_name(world, name).and_then(|e| fixture::def_of(world, &e)).is_some_and(|d| d.vise.is_some());
-    if !vise {
-        return Along::Nothing;
+    let is_vise = |n: &str| model::find_by_name(world, n).and_then(|e| fixture::def_of(world, &e)).is_some_and(|d| d.vise.is_some());
+    if !is_vise(name) {
+        return (go, stay);
     }
     let moves: Vec<(&str, Location)> = finding.steps.iter().filter_map(|s| if let Step::Move(n, at) = s { Some((n.as_str(), *at)) } else { None }).collect();
-    let Some((from, to)) = pose(world, name).zip(moves.iter().find(|m| m.0 == name).map(|m| m.1)) else { return Along::Nothing };
+    let Some((from, to)) = pose(world, name).zip(moves.iter().find(|m| m.0 == name).map(|m| m.1)) else { return (go, stay) };
     // Bolts keep their hole: the plate goes the whole way of its vise, not only up.
     let whole = bolted_to(world, name).is_some() && from.rot == to.rot;
-    let by = Point3::new(if whole { to.pos.x - from.pos.x } else { 0.0 }, if whole { to.pos.y - from.pos.y } else { 0.0 }, to.pos.z - from.pos.z);
+    let up = Point3::new(0.0, 0.0, to.pos.z - from.pos.z);
+    let by = if whole { Point3::new(to.pos.x - from.pos.x, to.pos.y - from.pos.y, up.z) } else { up };
     if [by.x, by.y, by.z].iter().all(|d| d.abs() <= TOL) {
-        return Along::Nothing;
+        return (go, stay);
     }
     let here: Vec<String> = fixture::tagged(world, setup).into_iter().map(|(n, _)| n).collect();
     let Some(mut on) = rests(world, setup) else {
-        return Along::Stays(format!("what stands under '{name}' stays where it is: the fixtures have too many faces to read what stands on what"));
+        stay.push(format!("what stands under '{name}' stays where it is: the fixtures have too many faces to read what stands on what"));
+        return (go, stay);
     };
     on.extend(here.iter().filter_map(|n| bolted_to(world, n).map(|p| (n.clone(), p))));
-    let own = |n: &str| moves.iter().any(|m| m.0 == n);
-    let mut names: Vec<String> = Vec::new();
-    // The vises are asked for what is under them only, the rest for both ways.
-    let mut ask: Vec<String> = moves.iter().map(|m| m.0.to_owned()).collect();
-    while let Some(n) = ask.pop() {
-        let under = on.iter().filter(|(up, _)| *up == n).map(|(_, low)| low);
-        let over = on.iter().filter(|(_, low)| *low == n && !own(&n)).map(|(up, _)| up);
-        for next in under.chain(over) {
-            if !own(next) && !names.contains(next) {
-                names.push(next.clone());
-                ask.push(next.clone());
-            }
+    let (spare, own): (Vec<String>, Vec<String>) = moves.iter().map(|m| m.0.to_owned()).partition(|n| n != name && is_vise(n));
+    let tree = Tree { on, own };
+    let mut add = |names: Vec<String>, by: Point3| {
+        let bolted = |n: &str| bolted_to(world, n).is_some_and(|p| names.contains(&p));
+        let lead = names.iter().filter(|n| !bolted(n)).cloned().collect();
+        let spare = names.iter().filter(|n| spare.contains(n)).cloned().collect();
+        let stack = Stack { names, lead, spare, by };
+        match stack.stopped(world, setup, &here) {
+            Some(why) => stay.push(stack.stays(&why)),
+            None => go.push(stack),
         }
-    }
-    names.sort();
-    if names.is_empty() {
-        return Along::Nothing;
-    }
-    let bolted = |n: &str| bolted_to(world, n).is_some_and(|p| names.contains(&p));
-    if let Some(why) = stopped(world, setup, &here, &names, by) {
-        return Along::Stays(stays(&names, &why));
-    }
-    let lead = names.iter().filter(|n| !bolted(n)).cloned().collect();
-    Along::Moves(Stack { names, lead, by })
-}
-
-/// Why the stack `names` must not go `by`, read from the document as it stands.
-fn stopped(world: &World, setup: Option<&str>, here: &[String], names: &[String], by: Point3) -> Option<String> {
-    let away = |n: &String| !here.contains(n);
-    let foreign = names.iter().find(|n| away(n)).cloned().or_else(|| names.iter().flat_map(|n| mount::riders(world, n)).find(away));
-    if let Some(n) = foreign {
-        return Some(format!("'{n}' is bolted to the stack and stands in another setup"));
-    }
-    let held = match held_stock::standing(world, setup) {
-        Ok(Some(held)) => held,
-        Ok(None) => return Some("the setup has no stock".to_owned()),
-        Err(why) => return Some(why),
     };
-    let stock = match held.whole() {
-        Ok(stock) => stock,
-        Err(why) => return Some(why),
-    };
-    let at_stock = |n: &&String| {
-        let Some(b) = model::find_by_name(world, n).and_then(|e| model::entity_world_aabb(world, &e)) else { return true };
-        near(&b, Point3::ZERO, &stock) || near(&b, by, &stock)
-    };
-    if let Some(n) = names.iter().find(at_stock) {
-        return Some(format!("'{n}' stands at the stock"));
+    let first = tree.stack(&tree.own);
+    let mut done = first.clone();
+    if !first.is_empty() {
+        add(first, by);
     }
-    if by.z > most_lift(&stock, &held) {
-        return Some(format!("a lift of {:.3} mm is more than was cut off under the part, so a fixture can be missing", by.z));
+    // It goes up with the vise. That gives its own plate no reason to go sideways.
+    for s in &spare {
+        if done.contains(s) || !tree.on.iter().any(|(n, _)| n == s) {
+            continue;
+        }
+        let names = tree.stack(std::slice::from_ref(s));
+        done.extend(names.iter().cloned());
+        add(names, up);
     }
-    (by.z < -TOL && fixture::table_box(world, setup).is_none())
-        .then(|| "the machine states no table, so nothing shows what is under the lowest fixture".to_owned())
+    (go, stay)
 }
 
 /// Does box `b`, moved `by`, touch the box of the stock?
@@ -149,6 +139,50 @@ fn near(b: &Aabb, by: Point3, stock: &Aabb) -> bool {
 }
 
 impl Stack {
+    /// Does it take fixture `name` along?
+    pub(super) fn has(&self, name: &str) -> bool {
+        self.names.iter().any(|n| n == name)
+    }
+
+    /// The words that it stays. A vise that the finding moves does not stay with it.
+    pub(super) fn stays(&self, why: &str) -> String {
+        let names: Vec<&str> = self.names.iter().filter(|n| !self.spare.contains(n)).map(String::as_str).collect();
+        format!("'{}' {}: {why}", names.join("', '"), if names.len() == 1 { "stays where it is" } else { "stay where they are" })
+    }
+
+    /// Why it must not go, read from the document as it stands. `here`: the fixtures of the setup.
+    fn stopped(&self, world: &World, setup: Option<&str>, here: &[String]) -> Option<String> {
+        let (names, by) = (&self.names, self.by);
+        let away = |n: &String| !here.contains(n);
+        let foreign = names.iter().find(|n| away(n)).cloned().or_else(|| names.iter().flat_map(|n| mount::riders(world, n)).find(away));
+        if let Some(n) = foreign {
+            return Some(format!("'{n}' is bolted to the stack and stands in another setup"));
+        }
+        let held = match held_stock::standing(world, setup) {
+            Ok(Some(held)) => held,
+            Ok(None) => return Some("the setup has no stock".to_owned()),
+            Err(why) => return Some(why),
+        };
+        let stock = match held.whole() {
+            Ok(stock) => stock,
+            Err(why) => return Some(why),
+        };
+        // The finding moves a spare vise up also without the stack, but never sideways.
+        let level = by.x.abs() <= TOL && by.y.abs() <= TOL;
+        let at_stock = |n: &&String| {
+            let Some(b) = model::find_by_name(world, n).and_then(|e| model::entity_world_aabb(world, &e)) else { return true };
+            !(level && self.spare.contains(n)) && (near(&b, Point3::ZERO, &stock) || near(&b, by, &stock))
+        };
+        if let Some(n) = names.iter().find(at_stock) {
+            return Some(format!("'{n}' stands at the stock"));
+        }
+        if by.z > most_lift(&stock, &held) {
+            return Some(format!("a lift of {:.3} mm is more than was cut off under the part, so a fixture can be missing", by.z));
+        }
+        (by.z < -TOL && fixture::table_box(world, setup).is_none())
+            .then(|| "the machine states no table, so nothing shows what is under the lowest fixture".to_owned())
+    }
+
     /// Move it on the twin. What is bolted to a plate goes with that plate.
     pub(super) fn run(&self, r: &mut Rehearsal) -> Result<(), CommandError> {
         for n in &self.lead {
@@ -158,27 +192,14 @@ impl Stack {
         }
         Ok(())
     }
-
-    /// Why it must not stand there, once all steps ran.
-    pub(super) fn wrong(&self, r: &Rehearsal, setup: Option<&str>) -> Option<String> {
-        if let Some((_, why)) = r.clash() {
-            return Some(stays(&self.names, &why));
-        }
-        if self.by.z >= -TOL {
-            return None;
-        }
-        let below = fixture::below_the_table(r.world(), setup).into_iter().find(|(n, _)| self.names.contains(n));
-        below.map(|(n, by)| stays(&self.names, &format!("'{n}' would end {by:.3} mm below the table")))
-    }
 }
 
-/// The gaps that the steps made, in words: a fixture that had none before.
-pub(super) fn new_gaps(world: &World, r: &Rehearsal, setup: Option<&str>) -> Vec<String> {
-    let was = open_gaps(world, setup);
-    let new = open_gaps(r.world(), setup).into_iter().filter(|g| !was.iter().any(|w| w.fixture == g.fixture));
-    new.map(|g| match g.word.gap {
-        Some(gap) if gap > 0.0 => format!("'{}' then stands {gap:.3} mm over '{}'", g.fixture, g.word.over),
-        _ => format!("the gap between '{}' and '{}' is then not known", g.fixture, g.word.over),
-    })
-    .collect()
+/// Why `stacks` must not stand where they went, once all steps ran.
+pub(super) fn wrong(stacks: &[&Stack], r: &Rehearsal, setup: Option<&str>) -> Option<String> {
+    if let Some((_, why)) = r.clash() {
+        return Some(why);
+    }
+    let down = |n: &str| stacks.iter().any(|s| s.by.z < -TOL && s.has(n));
+    let below = fixture::below_the_table(r.world(), setup).into_iter().find(|(n, _)| down(n));
+    below.map(|(n, by)| format!("'{n}' would end {by:.3} mm below the table"))
 }

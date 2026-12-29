@@ -6,7 +6,7 @@
 use super::*;
 
 /// A plate of 40 in: room for two vises side by side.
-const WIDE: f64 = 40.0 * 25.4;
+const WIDE: (f64, f64) = (40.0 * 25.4, 20.0 * 25.4);
 
 /// The vise with the part bolted to a wide plate, its jaws open to the raw block, 2 mm low.
 fn wide(sides: bool) -> (Job, String, String) {
@@ -82,9 +82,9 @@ fn a_spare_vise_that_stands_on_the_plate_goes_the_way_of_the_plate() {
 
 /// The job with the vise on a plate of 20 in, and a spare vise in a second plate beside it.
 fn two_plates() -> (Job, String, String, String, String) {
-    let (mut j, vise, plate) = on_a(20.0 * 25.4, true, -2.0);
+    let (mut j, vise, plate) = on_a(DEEP, true, -2.0);
     bolt(&mut j, &vise, &plate, Point3::new(0.0, 26.86, -2.0));
-    let other = plate_in(&mut j, 20.0 * 25.4, -2.0 - base());
+    let other = plate_in(&mut j, DEEP, -2.0 - base());
     j.1.execute(&j.0, MoveFixture::new(&j.0, &other, at(700.0, -150.0, -2.0 - base())).expect("move"));
     let spare = spare_at(&mut j, 1500.0);
     bolt_far(&mut j, &spare, &other);
