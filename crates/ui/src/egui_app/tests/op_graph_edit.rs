@@ -18,9 +18,13 @@ use crate::egui_app::dialog_tests::{opened, pocket};
 use crate::egui_app::operation_graph;
 use crate::state::CommandKind;
 
-pub(super) fn graph(state: crate::state::State) -> Harness<'static, crate::state::State> {
+fn graph(state: crate::state::State) -> Harness<'static, crate::state::State> {
+    graph_in(state, Vec2::new(1800.0, 900.0))
+}
+
+pub(super) fn graph_in(state: crate::state::State, size: Vec2) -> Harness<'static, crate::state::State> {
     let mut h = Harness::builder()
-        .with_size(Vec2::new(1800.0, 900.0))
+        .with_size(size)
         .build_ui_state(|ui, st: &mut crate::state::State| operation_graph::body(ui, st, &NoStages), state);
     h.run_steps(3);
     h

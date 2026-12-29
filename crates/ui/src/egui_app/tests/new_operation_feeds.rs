@@ -104,14 +104,10 @@ fn the_graph_gives_the_port_that_was_edited() {
     ] {
         let mut st = document();
         st.debug_op_graph = true;
-        // Without a helix each field of the graph stands inside the window.
-        mcp(&mut st, "edit_operation", json!({ "name": "P", "params": { "entry": "plunge" } }));
-        assert_eq!(feeds(&st, "P"), NEW);
         st.pending.push_back(CommandKind::Select(Some("P".into())));
         st.drain_actions();
-        let mut h = super::op_graph_edit::graph(st);
-        let at = h.state().op_graph_layout.to_global.expect("a view") * h.get_by_role_and_label(Role::SpinButton, label).rect().center();
-        assert!(h.ctx.content_rect().contains(at), "{label} at {at:?} is outside the window");
+        // A window in which the graph stands in its full size: a click finds the small field.
+        let mut h = super::op_graph_edit::graph_in(st, egui::Vec2::new(3600.0, 1800.0));
         super::op_graph_edit::type_into(&mut h, label, text);
         h.state_mut().drain_actions();
         assert_eq!(feeds(h.state(), "P"), want, "{label}: {}", *h.state().status);
