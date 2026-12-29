@@ -24,11 +24,11 @@ fn a_gap_that_gets_larger_is_said() {
 fn a_stack_that_goes_up_from_the_table_says_so() {
     let thick = plate::preset(SMALL).expect("preset").params().thickness;
     let floor = -2.0 - base() - thick;
-    // It stood on the table; it stood over it before; no table is stated.
-    for (table, over) in [(Some(floor), true), (Some(floor - 50.0), false), (None, false)] {
+    // It stood on the table; it stood over it before; it stands beside it; no table is stated.
+    for (table, over) in [(Some((-2000.0, floor)), true), (Some((-2000.0, floor - 50.0)), false), (Some((1000.0, floor)), false), (None, false)] {
         let (mut j, vise, plate) = on_a_plate(false, -2.0);
-        if let Some(z) = table {
-            table_at(&j.0, z);
+        if let Some((x, z)) = table {
+            table_from(&j.0, x, z);
         }
         let left = said(&j, &vise);
         let want = if over { format!("'{plate}' then stands 2.000 mm over the table") } else { String::new() };

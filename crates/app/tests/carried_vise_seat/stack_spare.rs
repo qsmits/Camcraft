@@ -152,3 +152,14 @@ fn a_spare_vise_at_the_stock_keeps_a_plate_that_goes_sideways() {
     let _ = seat_it(&mut j, &vise);
     assert!(is(way(was, pose(&j.0, &plate)), 0.0, 0.0));
 }
+
+#[test]
+fn a_spare_vise_at_the_stock_goes_up_with_its_plate() {
+    // Straight up the finding moves it also without the plate.
+    let (mut j, vise, plate) = wide(false);
+    let spare = spare_at(&mut j, 32.0 + 0.5 * low_vise(12.0).width);
+    let was = pose(&j.0, &plate);
+    assert_eq!(SeatFixture::new(&j.0, &vise).expect("seats").left(), None);
+    assert_eq!(seat_it(&mut j, &vise), names(&[&vise, &plate, &spare]));
+    assert!(is(way(was, pose(&j.0, &plate)), 0.0, 2.0));
+}
