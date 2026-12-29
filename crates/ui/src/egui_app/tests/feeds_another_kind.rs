@@ -104,6 +104,10 @@ fn posted(h: &mut Page) -> String {
     // There is no model: the heights of a pocket are from the stock.
     let from_stock = |offset: f64| json!({ "reference": "top_of_stock", "offset": offset });
     mcp(st, "edit_operation", json!({ "name": "F", "params": { "top_z": from_stock(0.0), "bottom_z": from_stock(-1.0) } }));
+    // The laser machine brought its own post.
+    if let Ok(fanuc) = camcraft_app::commands::SelectPost::new(&st.world, camcraft_app::schema::PostRef::Named("Fanuc".into())) {
+        st.history.execute(&st.world, fanuc);
+    }
     st.generate_operation("F");
     st.settle();
     camcraft_app::posting::post_setup_unwritten(&st.world).unwrap_or_else(|e| panic!("{e}")).program
