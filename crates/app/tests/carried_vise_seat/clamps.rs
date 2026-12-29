@@ -184,7 +184,9 @@ fn a_sloped_face_touches_at_its_high_end_and_a_slot_at_its_floor() {
     let toe = 29.0 - 4.0 * 62.0 / 64.0;
     for (up, words) in [(0.0, None), (1.0, Some("1.00"))] {
         clamp(&mut j, &slim(toe + up, 15.875), turned(30.0, 0.0, 0.0));
+        let t0 = std::time::Instant::now();
         let all = holds(&j.0);
+        eprintln!("PROBE holds {:?} {:?}", t0.elapsed(), seat_check::findings(&j.0));
         assert!(words.map_or(all.is_empty(), |w| all.len() == 1 && all[0].contains(w)), "slope {up}: {all:?}");
         assert!(j.1.undo(&j.0));
     }
@@ -193,7 +195,9 @@ fn a_sloped_face_touches_at_its_high_end_and_a_slot_at_its_floor() {
     let mut j = from_model(prism(&points, &[[0, 1, 3], [1, 2, 3], [0, 3, 7], [3, 4, 7], [4, 6, 7], [4, 5, 6]]));
     for (height, words) in [(10.0, None), (11.0, Some("1.000 mm over the stock")), (15.0, Some("1.000 mm in its strap"))] {
         clamp(&mut j, &slim(height, 6.0), turned(30.0, 0.0, 0.0));
+        let t0 = std::time::Instant::now();
         let all = holds(&j.0);
+        eprintln!("PROBE holds {:?} {:?}", t0.elapsed(), seat_check::findings(&j.0));
         assert!(words.map_or(all.is_empty(), |w| all.len() == 1 && all[0].contains(w)), "slot {height}: {all:?}");
         assert!(j.1.undo(&j.0));
     }
