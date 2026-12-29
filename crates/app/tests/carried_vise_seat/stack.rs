@@ -8,8 +8,12 @@ use camcraft_app::commands::{MoveFixture, PlaceOnPlate};
 use camcraft_app::fixture_stack;
 use camcraft_app::plate::{MountAt, PlateParams};
 
+#[path = "stack_spare.rs"]
+mod spare;
 #[path = "stack_stays.rs"]
 mod stays;
+#[path = "stack_words.rs"]
+mod words;
 
 type Job = (World, History);
 
