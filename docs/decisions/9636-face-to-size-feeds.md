@@ -21,10 +21,14 @@ operation back starts from `model::stored_operation_of`.
   than before, in any sequence, also where a mark is lost, wrong or old.
 - **A door that hands over a feed gives it, whatever the number is.** The mark goes, also
   when the number is the one that runs or the stored one: a patch that names the feed, a
-  number typed on a page, a feed per tooth, a port of the operation graph, a suggestion
-  that the user takes. A door that edits another field says so
+  number typed on a page, a feed per tooth, a suggestion that the user takes. In inches the
+  number is the one of the text, as nobody gave the one behind it. A door that edits another field says so
   (`EditOperationParams::beside_the_feeds`); one that forgets it gives the feed, as before
   this rule. The tool never raises or lowers a given feed.
+- **Only a Face has marks.** A change of kind drops the two, and undo gives them back. The
+  stored numbers go along as before, so a face to size that becomes a pocket runs the start
+  feeds, 1200 and 300. A mark that went along was wrong where the other kind has one feed for
+  the two (a drill, a laser cut), and each page and pane of each kind had to know it.
 - An edit of a tool that the machine holds to its maximum speed is judged with the feed that
   will run with the new numbers.
 - A copy, a duplicate and a cut recipe have the stored numbers and the marks.
