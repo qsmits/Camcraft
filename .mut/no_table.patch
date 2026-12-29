@@ -1,0 +1,11 @@
+--- a/crates/app/src/commands/seat_supports.rs
++++ b/crates/app/src/commands/seat_supports.rs
+@@ -136,7 +136,7 @@
+     if by.z > most_lift(&stock, &held) {
+         return Some(format!("a lift of {:.3} mm is more than was cut off under the part, so a fixture can be missing", by.z));
+     }
+-    (by.z < 0.0 && fixture::table_box(world, setup).is_none())
++    false
+         .then(|| "the machine states no table, so nothing shows what is under the lowest fixture".to_owned())
+ }
+ 

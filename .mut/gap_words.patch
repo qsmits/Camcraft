@@ -1,0 +1,11 @@
+--- a/crates/app/src/commands/seat_supports.rs
++++ b/crates/app/src/commands/seat_supports.rs
+@@ -175,7 +175,7 @@
+ /// The gaps that the steps made, in words: a fixture that had none before.
+ pub(super) fn new_gaps(world: &World, r: &Rehearsal, setup: Option<&str>) -> Vec<String> {
+     let was = open_gaps(world, setup);
+-    let new = open_gaps(r.world(), setup).into_iter().filter(|g| !was.iter().any(|w| w.fixture == g.fixture));
++    let new = open_gaps(r.world(), setup).into_iter().filter(|g| !was.iter().any(|w| w.fixture == g.fixture) && false);
+     new.map(|g| match g.word.gap {
+         Some(gap) if gap > 0.0 => format!("'{}' then stands {gap:.3} mm over '{}'", g.fixture, g.word.over),
+         _ => format!("the gap between '{}' and '{}' is then not known", g.fixture, g.word.over),

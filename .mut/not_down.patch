@@ -1,0 +1,11 @@
+--- a/crates/app/src/commands/seat_supports.rs
++++ b/crates/app/src/commands/seat_supports.rs
+@@ -88,7 +88,7 @@
+     while let Some(n) = ask.pop() {
+         let under = on.iter().filter(|(up, _)| *up == n).map(|(_, low)| low);
+         let over = on.iter().filter(|(_, low)| *low == n && !own(&n)).map(|(up, _)| up);
+-        for next in under.chain(over) {
++        for next in under.filter(|_| names.is_empty()).chain(over) {
+             if !own(next) && !names.contains(next) {
+                 names.push(next.clone());
+                 ask.push(next.clone());

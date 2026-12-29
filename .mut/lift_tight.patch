@@ -1,0 +1,11 @@
+--- a/crates/app/src/commands/seat_supports.rs
++++ b/crates/app/src/commands/seat_supports.rs
+@@ -133,7 +133,7 @@
+     if let Some(n) = names.iter().find(at_stock) {
+         return Some(format!("'{n}' stands at the stock"));
+     }
+-    if by.z > most_lift(&stock, &held) {
++    if by.z > 9.0 {
+         return Some(format!("a lift of {:.3} mm is more than was cut off under the part, so a fixture can be missing", by.z));
+     }
+     (by.z < 0.0 && fixture::table_box(world, setup).is_none())

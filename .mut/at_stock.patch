@@ -1,0 +1,11 @@
+--- a/crates/app/src/commands/seat_supports.rs
++++ b/crates/app/src/commands/seat_supports.rs
+@@ -130,7 +130,7 @@
+         let Some(b) = model::find_by_name(world, n).and_then(|e| model::entity_world_aabb(world, &e)) else { return true };
+         near(&b, Point3::ZERO, &stock) || near(&b, by, &stock)
+     };
+-    if let Some(n) = names.iter().find(at_stock) {
++    if let Some(n) = names.iter().find(at_stock).filter(|_| false) {
+         return Some(format!("'{n}' stands at the stock"));
+     }
+     if by.z > most_lift(&stock, &held) {

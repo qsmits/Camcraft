@@ -1,0 +1,11 @@
+--- a/crates/app/src/commands/seat_supports.rs
++++ b/crates/app/src/commands/seat_supports.rs
+@@ -114,7 +114,7 @@
+ fn stopped(world: &World, setup: Option<&str>, here: &[String], names: &[String], by: Point3) -> Option<String> {
+     let away = |n: &String| !here.contains(n);
+     let foreign = names.iter().find(|n| away(n)).cloned().or_else(|| names.iter().flat_map(|n| mount::riders(world, n)).find(away));
+-    if let Some(n) = foreign {
++    if let Some(n) = foreign.filter(|_| false) {
+         return Some(format!("'{n}' is bolted to the stack and stands in another setup"));
+     }
+     let held = match held_stock::standing(world, setup) {

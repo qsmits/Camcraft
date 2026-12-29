@@ -1,0 +1,11 @@
+--- a/crates/app/src/commands/seat_supports.rs
++++ b/crates/app/src/commands/seat_supports.rs
+@@ -73,7 +73,7 @@
+     }
+     let moves: Vec<(&str, Location)> = finding.steps.iter().filter_map(|s| if let Step::Move(n, at) = s { Some((n.as_str(), *at)) } else { None }).collect();
+     let Some((from, to)) = pose(world, name).zip(moves.iter().find(|m| m.0 == name).map(|m| m.1)) else { return Along::Nothing };
+-    if (to.pos.z - from.pos.z).abs() <= TOL {
++    if false {
+         return Along::Nothing;
+     }
+     let here: Vec<String> = fixture::tagged(world, setup).into_iter().map(|(n, _)| n).collect();
