@@ -262,3 +262,19 @@ fn an_inch_text_in_the_group_is_the_feed() {
     set(&mut h, 200.0);
     assert!(near(feeds(&h)), "given: {:?}", feeds(&h));
 }
+
+/// A given feed has the rule of each inch field: the shown number typed again keeps its digits.
+#[test]
+fn a_given_feed_of_the_group_keeps_its_digits_in_inches() {
+    let mut h = page_with_two_mills();
+    type_in(&mut h, "Feed", "395.55");
+    type_in(&mut h, "Plunge feed", "98.08");
+    h.state_mut().state.pending.push_back(CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
+    h.run_steps(3);
+    assert_eq!(shown(&h), (15.57, 3.86));
+    type_in(&mut h, "Feed", "15.57");
+    type_in(&mut h, "Plunge feed", "3.86");
+    h.state_mut().state.pending.push_back(CommandKind::SetUnits(camcraft_app::units::Unit::Millimeters));
+    h.run_steps(3);
+    assert_eq!(shown(&h), (395.55, 98.08));
+}
