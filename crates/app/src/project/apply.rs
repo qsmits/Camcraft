@@ -1,7 +1,6 @@
 use super::*;
 
 pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Vec<String>, ProjectError> {
-    let unknown_marks = super::open_feeds_version::settle(&mut file);
     // Migration hook: step UP one version at a time, each migration exact,
     // before any entity touches the world. Anything newer than this build
     // remains refused. The chain must run its steps sequentially - a v1
@@ -687,7 +686,6 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
         Some(other) => return Err(corrupt(format!("unknown units {other:?}"))),
     };
     notes.extend(super::feed_start_settle::settle(&mut file.entities)); // #5098, any version
-    notes.extend(unknown_marks);
     // Whole-file validation BEFORE any world write: a corrupt entity deeper
     // in the list must not leave a half-loaded document behind.
     let mut held_tools = std::collections::HashSet::new();
