@@ -64,7 +64,7 @@ impl SeatFixture {
         if r.is_vise(name)
             && let Some((_, why)) = r.clash()
         {
-            let and = left.filter(|l| !l.contains(&why)).map(|l| format!("; {l}")).unwrap_or_default();
+            let and = left.filter(|l| !l.contains(&why) && std::env::var("MUT").as_deref() != Ok("why_refused")).map(|l| format!("; {l}")).unwrap_or_default();
             return Err(CommandError::Invalid(format!("'{name}' cannot be seated again as it is: {why}{and}")));
         }
         if r.is_vise(name) {
