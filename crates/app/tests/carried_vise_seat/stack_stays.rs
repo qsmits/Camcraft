@@ -96,7 +96,7 @@ fn two_narrow_vises_with_the_part_leave_no_gap_when_both_are_seated() {
         j.1.execute(&j.0, cmd);
     }
     op(&j.0, &mut j.1, "Outline", part(), contour(27.0, 20.0));
-    let plate = plate_in(&mut j, 12.0 * 25.4, -2.0 - base());
+    let plate = plate_in(&mut j, (IN12, IN12), -2.0 - base());
     for v in &both {
         if let Ok(cmd) = SeatFixture::new(&j.0, v) {
             j.1.execute(&j.0, cmd);
