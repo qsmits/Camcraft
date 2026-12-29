@@ -104,13 +104,27 @@ fn look_at_orients_without_moving_the_eye() {
     assert_eq!(state.cam.dist, 150.0, "orient_view keeps the distance");
 }
 
-/// A place that sees no part of the scene is looking at nothing.
+/// A place that sees no part of the scene is looking at nothing; a place that shows the part, also off the centre
+/// of the screen and also when the line of sight misses the box, is a place that is used.
 #[test]
-fn the_line_of_sight_meets_the_box_or_it_does_not() {
+fn a_view_is_kept_when_the_box_of_the_scene_touches_its_volume() {
     let b = ([0.0, 0.0, 0.0], [60.0, 60.0, 30.0]);
     let at = |t: [f64; 3]| Camera { target: t, dist: 150.0, ..Camera::default() };
     assert!(sees(&at([30.0, 30.0, 15.0]), b));
     assert!(!sees(&at([5000.0, 5000.0, 0.0]), b), "another part, 5 m away");
+    // From above, 300 mm up: the half width of the volume at the target plane is about 173 mm.
+    let top = |x: f64, dist: f64, projection| Camera { target: [x, 30.0, 0.0], dist, projection, ..Camera::default().toward([0.0, 0.0, 1.0]) };
+    for (x, shown) in [(30.0, true), (100.0, true), (190.0, true), (400.0, false), (-400.0, false)] {
+        assert_eq!(sees(&top(x, 300.0, ProjectionMode::Perspective), b), shown, "perspective, target at x {x}: the line of sight misses the box beyond 60");
+        assert_eq!(sees(&top(x, 300.0, ProjectionMode::Orthographic), b), shown, "orthographic, target at x {x}");
+    }
+    // The same box 60 mm off the centre line, with all eight corners on the screen.
+    assert!(sees(&top(120.0, 300.0, ProjectionMode::Perspective), b));
+    // A scene that is behind the eye is not seen.
+    let behind = Camera { target: [30.0, 30.0, 1000.0], dist: 300.0, ..Camera::default().toward([0.0, 0.0, -1.0]) };
+    assert!(!sees(&behind, b), "the eye looks away from the box");
+    // A camera that has no finite view sees nothing.
+    assert!(!sees(&Camera { target: [f64::NAN, 0.0, 0.0], ..Camera::default() }, b));
 }
 
 /// Any distance from 0.1 to 1e6 mm against up to four bodies of up to 1e6 mm: no panic (a `clamp` with its least

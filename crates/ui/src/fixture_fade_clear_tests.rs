@@ -297,3 +297,7 @@ const EDGE_CONTRAST: f64 = 4.5;
 /// The key of the verdict, the longest path and the cost.
 #[path = "fixture_fade_key_tests.rs"]
 mod key;
+
+/// The law of the view over a table of jobs.
+#[path = "fixture_fade_law_tests.rs"]
+mod law;

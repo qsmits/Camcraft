@@ -43,25 +43,41 @@ pub(crate) fn scene_box(state: &State) -> Option<Aabb> {
     Some(boxes.iter().fold(first, |(lo, hi), (a, z)| (std::array::from_fn(|i| lo[i].min(a[i])), std::array::from_fn(|i| hi[i].max(z[i])))))
 }
 
-/// Whether the line of sight of `cam` (forward from the eye, through the
-/// target and on) meets `b`. A camera that sees no part of the scene is
-/// looking at nothing: a kept view of another file.
+/// Half of the view of a perspective camera, as the height at distance 1 (60 degrees, as the viewport draws it).
+const HALF_VIEW: f64 = 0.577_350_269_189_625_8;
+
+/// The window is not known when a place is read: a window that is as wide as it is high is taken, so that a
+/// part that shows only in a wider window is not counted as shown.
+const ASPECT: f64 = 1.0;
+
+/// Whether the box `b` touches the view volume of `cam`: the pyramid of the eye (a prism for an orthographic
+/// camera) of 60 degrees, in a square window. A box is out when all its eight corners stand outside one side of
+/// the volume (behind the eye, or past the left, right, upper or lower side), so a part at the edge of the
+/// screen, or one that shows large but off the centre line, counts as shown. A camera that shows no part of the
+/// scene looks at nothing: a kept view of another file.
 pub(crate) fn sees(cam: &Camera, b: Aabb) -> bool {
     let eye = cam.eye();
-    let d: [f64; 3] = std::array::from_fn(|i| cam.target[i] - eye[i]);
-    let (mut near, mut far) = (0.0_f64, f64::MAX);
-    for i in 0..3 {
-        if d[i].abs() < 1e-12 {
-            if eye[i] < b.0[i] || eye[i] > b.1[i] {
-                return false;
-            }
-            continue;
+    let ((rx, ry, rz), (ux, uy, uz), (fx, fy, fz)) = cam.view_basis();
+    let ortho = cam.projection == ProjectionMode::Orthographic;
+    let mut outside = [true; 5];
+    for corner in 0..8_usize {
+        let p: [f64; 3] = std::array::from_fn(|i| if corner >> i & 1 == 0 { b.0[i] } else { b.1[i] });
+        let v: [f64; 3] = std::array::from_fn(|i| p[i] - eye[i]);
+        let (x, y, z) = (v[0] * rx + v[1] * ry + v[2] * rz, v[0] * ux + v[1] * uy + v[2] * uz, v[0] * fx + v[1] * fy + v[2] * fz);
+        if ![x, y, z].iter().all(|n| n.is_finite()) {
+            return false;
         }
-        let (t0, t1) = ((b.0[i] - eye[i]) / d[i], (b.1[i] - eye[i]) / d[i]);
-        near = near.max(t0.min(t1));
-        far = far.min(t0.max(t1));
+        // Half height and half width of the volume at this depth.
+        let h = if ortho { cam.dist * HALF_VIEW } else { z * HALF_VIEW };
+        let w = h * ASPECT;
+        let ahead = ortho || z > 0.0;
+        outside[0] &= !ahead;
+        outside[1] &= ahead && x > w;
+        outside[2] &= ahead && -x > w;
+        outside[3] &= ahead && y > h;
+        outside[4] &= ahead && -y > h;
     }
-    near.is_finite() && far.is_finite() && near <= far
+    !outside.iter().any(|o| *o)
 }
 
 /// `cam` with its distance grown until the eye stands outside every box,

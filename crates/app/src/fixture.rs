@@ -286,11 +286,7 @@ pub fn rotary_axis_of(
     use crate::operation::{OpParams, SrcRef};
     // #6462: the guided passes read their axis the flow band's way.
     let flow = matches!(op.params, OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. });
-    if !matches!(
-        op.params,
-        OpParams::RotaryContour { .. } | OpParams::RotaryParallel { .. } | OpParams::RotaryOffset { .. }
-    ) && !flow
-    {
+    if !turns_about_axis(&op.params) {
         return None;
     }
     // #2826: the flow band's source is its picked chains, so the
@@ -309,6 +305,20 @@ pub fn rotary_axis_of(
     let resolved = crate::rotary_stated::resolve_axis(world, op.setup.as_deref(), &op.params, &facets)?;
     let ax = resolved.line;
     Some(camcraft_sim::verify::RotaryAxis { origin: ax.origin, dir: [ax.dir.x, ax.dir.y, ax.dir.z] })
+}
+
+/// The kinds that turn the part about a rotary line that [`rotary_axis_of`] reads off the source model.
+#[must_use]
+pub(crate) fn turns_about_axis(params: &crate::operation::OpParams) -> bool {
+    use crate::operation::OpParams;
+    matches!(
+        params,
+        OpParams::RotaryContour { .. }
+            | OpParams::RotaryParallel { .. }
+            | OpParams::RotaryOffset { .. }
+            | OpParams::RotaryFlow { .. }
+            | OpParams::RotaryGuided { .. }
+    )
 }
 
 /// #8085: the machine `setup` mounts (#388: the op's own setup's) posts a

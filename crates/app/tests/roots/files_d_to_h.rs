@@ -201,6 +201,8 @@ mod f0_fixture_stack;
 mod f0_fixture_step_library;
 #[path = "../fixture_turn.rs"]
 mod f0_fixture_turn;
+#[path = "../fixture_clear_mesh.rs"]
+mod f0_fixture_clear_mesh;
 #[path = "../fixture_ux.rs"]
 mod f0_fixture_ux;
 #[path = "../fixtures.rs"]

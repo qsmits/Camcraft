@@ -365,21 +365,27 @@ fn a_broken_places_file_is_kept_and_not_used() {
 fn a_kept_view_that_sees_nothing_of_the_part_is_not_used() {
     let d = temp_dir("sees");
     let project = d.join("sees.camproj");
-    let save = |target: [f64; 3]| {
+    let save = |target: [f64; 3], dist: f64, top: bool| {
         let mut first = State::new();
         world::seed(&mut first);
         first.prefs_store = Some(d.join("prefs.json"));
         first.ui_target = UiTarget::None;
+        if top {
+            first.cam = first.cam.toward([0.0, 0.0, 1.0]);
+        }
         first.cam.target = target;
-        first.cam.dist = 140.0;
+        first.cam.dist = dist;
         first.save_project_path(project.clone());
         let mut second = State::new();
         second.prefs_store = Some(d.join("prefs.json"));
         assert!(second.open_project_path(project.clone()), "{}", second.status);
         second.cam
     };
-    let away = save([5000.0, 5000.0, 0.0]);
+    let away = save([5000.0, 5000.0, 0.0], 140.0, false);
     assert_ne!(away.target, [5000.0, 5000.0, 0.0], "a view of 5 m away from the part is not used");
-    let near = save([30.0, 30.0, 15.0]);
+    let near = save([30.0, 30.0, 15.0], 140.0, false);
     assert_eq!((near.target, near.dist), ([30.0, 30.0, 15.0], 140.0), "a view of the part is kept");
+    // Panned: the part is on the screen but the line of sight of the view does not meet it.
+    let panned = save([75.0, 30.0, 15.0], 300.0, true);
+    assert_eq!((panned.target, panned.dist), ([75.0, 30.0, 15.0], 300.0), "a view panned 45 mm, with the part on the screen, is kept");
 }
