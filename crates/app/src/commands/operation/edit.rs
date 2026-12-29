@@ -6,8 +6,7 @@
 use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
-use crate::{model, open_feeds};
-use crate::operation::{self, OpParams, SrcRef};
+use crate::{model, open_feeds, operation::{self, OpParams, SrcRef}};
 use crate::schema::Operation;
 
 pub(super) use super::spindle_gate::validate_spindle_rpm;
