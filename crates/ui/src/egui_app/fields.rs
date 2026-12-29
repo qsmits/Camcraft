@@ -185,10 +185,17 @@ pub(crate) fn num_feed(ui: &mut Ui, u: Unit, v: &mut f64) {
     }
 }
 
-/// The feed (mm/min) of the text that a feed field takes while `draw` draws it, also when that
-/// text stood there: the field keeps its number then, and an inch text is a rounded one.
+/// The number of the text that the user commits in the field that `draw` draws, as the field
+/// shows it, also when it is the number that stood there.
+pub(super) fn text_number(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) -> Option<f64> {
+    let typed = numeric::typed_in(ui, draw);
+    numeric::typed_number(ui).filter(|_| typed)
+}
+
+/// [`text_number`] of a feed field, in mm/min. A feed that nobody gave has no number to come
+/// back to (#9636): what the user reads and commits is the feed, not the number behind it.
 pub(super) fn feed_of_text(ui: &mut Ui, u: Unit, draw: impl FnOnce(&mut Ui)) -> Option<f64> {
-    numeric::typed_number(ui, draw).map(|n| if u == Unit::Millimeters { n } else { units::from_display(n, u) })
+    text_number(ui, draw).map(|n| if u == Unit::Millimeters { n } else { units::from_display(n, u) })
 }
 
 fn plain_drag(ui: &mut Ui, v: &mut f64) -> egui::Response {

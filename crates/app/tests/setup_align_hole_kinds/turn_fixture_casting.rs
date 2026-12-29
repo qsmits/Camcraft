@@ -10,7 +10,7 @@ use camcraft_app::commands::turn_places::{LOOSE, VERSION};
 use camcraft_app::commands::{ActivateSetup, CreateSetup, ImportFixture, MarkOperationReviewed, MoveFixture, SetStockSourceOnly, TagFixture};
 
 const TOOL: &str = "EM-0400-2FL";
-const SHIFT: Location = Location { pos: Point3 { x: 5.0, y: 0.0, z: 0.0 }, rot: [0.0, 0.0, 0.0, 1.0] };
+pub(super) const SHIFT: Location = Location { pos: Point3 { x: 5.0, y: 0.0, z: 0.0 }, rot: [0.0, 0.0, 0.0, 1.0] };
 const HALF_TURN: Location = Location { pos: Point3 { x: 0.0, y: 0.0, z: 0.0 }, rot: [0.0, 0.0, 1.0, 0.0] };
 
 fn import(world: &World, h: &mut History, name: &str, tris: Vec<Triangle>) {
@@ -23,7 +23,7 @@ fn at(x: f64, tris: Vec<Triangle>) -> Vec<Triangle> {
 
 /// The plate in a casting, and a Slot of Setup1 that cuts the casting. The post asks
 /// for a model that it can judge: the next part, away from the job.
-fn casting() -> (World, History) {
+pub(super) fn casting() -> (World, History) {
     let (world, mut h) = document(Case::Baked, TOOL);
     import(&world, &mut h, "blank", block(100.0, 60.0, 20.0));
     import(&world, &mut h, "next part", at(300.0, block(10.0, 10.0, 10.0)));
@@ -40,7 +40,7 @@ fn casting() -> (World, History) {
     (world, h)
 }
 
-fn program(world: &World, h: &mut History) -> Result<String, String> {
+pub(super) fn program(world: &World, h: &mut History) -> Result<String, String> {
     h.execute(world, GenerateOperation::new(world, "Slot").expect("the slot generates"));
     posting::post_setup_unwritten(world).map(|p| p.program).map_err(|e| e.to_string())
 }
@@ -86,7 +86,7 @@ fn an_undo_of_the_change_of_the_jaw_ends_the_hold() {
 
 /// The two jaws of an imported vise stand `gap` beside the casting. Its box
 /// is round the casting, and its solids are not in it.
-fn vise(gap: f64, long: f64) -> Vec<Triangle> {
+pub(super) fn vise(gap: f64, long: f64) -> Vec<Triangle> {
     let mut jaws = at(-60.0 - gap, block(20.0, long, 20.0));
     jaws.extend(at(60.0 + gap, block(20.0, long, 20.0)));
     jaws

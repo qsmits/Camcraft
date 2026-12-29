@@ -203,7 +203,7 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
         } else {
             format!("{} per tooth (edits cutting feed)", recipes_derived::fz_text(fz, u))
         };
-        let again = super::fields::numeric::typed_number(ui, |ui| prop_row(ui, "Feed per tooth (fz)", |ui| {
+        let again = super::fields::text_number(ui, |ui| prop_row(ui, "Feed per tooth (fz)", |ui| {
             if let Some(v) = recipes_speeds::field(
                 ui,
                 recipes_speeds::fz_display(fz, u),
@@ -234,7 +234,7 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
             format!("{} per tooth (edits plunge feed)", recipes_derived::fz_text(pfz, u))
         };
         let was = *plunge_mut;
-        let again = super::fields::numeric::typed_number(ui, |ui| prop_row(ui, "Plunge fz", |ui| {
+        let again = super::fields::text_number(ui, |ui| prop_row(ui, "Plunge fz", |ui| {
             if let Some(v) = recipes_speeds::field(
                 ui,
                 recipes_speeds::fz_display(pfz, u),

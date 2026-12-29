@@ -1,5 +1,5 @@
 //! Native ISO lines and arcs (G01, G02, G03) for one selected reentrant DXF die opening on a
-//! 20 mm plate (#3178). Provenance: our own implementation of classical line and circle geometry
+//! 20 mm plate (#3178), and for the arcs read from a solid (#9435). Provenance: our own implementation of classical line and circle geometry
 //! on the integer ISO grid, RS-274 / ISO 6983 arc words with incremental I/J, and the offline
 //! control checks of #2957 (c_die, counter-clockwise nominal ISO) and #3178.
 
@@ -329,6 +329,15 @@ pub(super) fn iso(iso_name: &str, walls: &[Span]) -> String {
     }
     let _ = write!(iso, "N{:04} M02 ;\r\n", walls.len() + 2);
     iso
+}
+
+/// Check that `spans` can be written as the lines and arcs of one die opening. Nothing is
+/// published.
+///
+/// # Errors
+/// The refusals of [`export_opening_with_review`] that the shape and the placement cause.
+pub fn check_opening(job: &AgieJob, spans: &[InspectionSegment]) -> Result<(), String> {
+    prepare(job, spans, "CHECK").map(|_| ())
 }
 
 /// Publish one zero-step die whose nominal ISO has native lines and arcs: a

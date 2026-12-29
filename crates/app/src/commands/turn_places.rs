@@ -192,7 +192,7 @@ impl Changes {
             // alignment turns no fixture (`setup_align::pose_in`).
             let a = if fixture || frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
             Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
-        }, |op| if fixture { bodies::cuts(world, op, name, &loose) } else { disputed(op) || bodies::cuts_unnamed(world, op, &loose, follows(op)) || (follows(op) && in_block::leaves(world, op, name, new, stock_moves)) }, true)
+        }, |op| if fixture { bodies::cuts(world, op, name, &loose) } else { disputed(op) || bodies::leaves_one_behind(world, op, name) || bodies::cuts_unnamed(world, op, &loose, follows(op)) || (follows(op) && in_block::leaves(world, op, name, new, stock_moves)) }, true)
     }
 
     fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(&Operation) -> bool, single_move: bool) -> Result<Self, CommandError> {

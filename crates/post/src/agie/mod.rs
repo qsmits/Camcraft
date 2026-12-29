@@ -13,7 +13,7 @@ mod tangent_profile;
 pub use crate::agie_setup::{MAX_PUNCH_WORKS, Quality};
 pub use crate::agie_setup::valid_stem as valid_name;
 pub use group::export_group_with_review;
-pub use opening::export_opening_with_review;
+pub use opening::{check_opening, export_opening_with_review};
 pub use round_profile::export_round_with_review;
 
 /// The retained side of a closed contour, or the kerf side of a directed open

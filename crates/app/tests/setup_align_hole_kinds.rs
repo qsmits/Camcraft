@@ -314,6 +314,8 @@ mod turn_fixture;
 mod turn_fixture_aligned;
 #[path = "setup_align_hole_kinds/turn_fixture_block.rs"]
 mod turn_fixture_block;
+#[path = "setup_align_hole_kinds/turn_casting.rs"]
+mod turn_casting;
 #[path = "setup_align_hole_kinds/turn_fixture_casting.rs"]
 mod turn_fixture_casting;
 #[path = "setup_align_hole_kinds/turn_fixture_into_block.rs"]

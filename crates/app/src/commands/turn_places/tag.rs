@@ -80,16 +80,18 @@ pub(super) fn turn_of(world: &World, op: &Operation, part: &Part) -> Location {
 /// Whether the places went along with a turn that a fixture under the operation
 /// does not make: nothing shows the part, and only some of the bodies turn.
 pub(super) fn some_stay(world: &World, op: &Operation, part: &Part) -> bool {
-    matches!(part, Part::Unknown(_)) && Frame::of(world, op) == Frame::Setup && turn_with_setup(world, op) == (true, true)
+    let unnamed = || matches!(part, Part::Unknown(_)) || !bodies::in_castings(world, op).is_empty();
+    unnamed() && Frame::of(world, op) == Frame::Setup && turn_with_setup(world, op) == (true, true)
 }
 
 /// Whether a turn of its setup moves a body that the operation can cut, and
 /// whether one stays: a fixture. With both, the places go along and ask. The block
 /// of the setup can name a fixture while the part is in the carried box, so the
-/// bodies in that box are read too.
+/// bodies in that box are read too, and so are those in a casting (#9722).
 pub(super) fn turn_with_setup(world: &World, op: &Operation) -> (bool, bool) {
     let mut names = can_cut(world, op);
     names.extend(bodies::in_carried_box(world, op));
+    names.extend(bodies::in_castings(world, op));
     let fixtures = names.iter().filter(|n| tagged_now(world, n)).count();
     (fixtures == 0 || fixtures < names.len(), fixtures > 0)
 }
@@ -98,11 +100,12 @@ fn blocks(world: &World, with: impl Fn(&str) -> bool) -> Vec<String> {
     model::named_entities(world).into_iter().map(|(name, _)| name).filter(|name| with(name)).collect()
 }
 
-/// A body and a block. A block that is made from a model names its part, so it is
-/// not one here.
+/// A body and a block. A block that is made from the body itself names it, so it is
+/// not one here. One that is made from another model is a casting, and the body can
+/// be the part in it (#9722).
 fn body_and_block(world: &World, body: &str, block: &str) -> Option<(Entity, Entity)> {
     let (e, stock) = model::find_by_name(world, body).zip(model::find_by_name(world, block))?;
-    model::stock_def_of(world, &stock).is_some_and(|s| !matches!(s, StockShape::FromModel { .. })).then_some((e, stock))
+    model::stock_def_of(world, &stock).is_some_and(|s| !matches!(s, StockShape::FromModel { source } if source == body)).then_some((e, stock))
 }
 
 /// Whether the fixture `body` has a share of the block, in the setup of the

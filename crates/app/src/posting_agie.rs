@@ -15,6 +15,8 @@ use crate::model;
 mod group;
 #[path = "posting_agie_separation.rs"]
 mod separation;
+#[path = "posting_agie_solid.rs"]
+mod solid;
 
 pub use separation::{SeparationGap, SeparationInputs, separation_gap, separation_gap_of, separation_inputs};
 
@@ -78,6 +80,8 @@ struct Checked {
     jobs: Vec<AgieJob>,
     quality: Quality,
     separation: f64,
+    /// Why the arcs of a solid opening are written as straight walls (#9435).
+    straight: Option<String>,
 }
 
 /// #8829: the first operation, in program order, whose setup reference names
@@ -198,6 +202,9 @@ fn checked(
         _ => None,
     };
     let jobs = if round.is_some() { Vec::new() } else { group::jobs(world, &operations)? };
+    // #9435: the arcs of an opening in a solid are written as arcs, as those of a drawing.
+    let (solid, straight) = solid::opening(world, &operations, &jobs);
+    let round = round.or(solid);
     // The control checked CCB035 on one 20 mm polygon punch only (#2966), and
     // CCD030 and CCD070 on one 40 mm polygon punch only (#2986).
     let qualities = operations
@@ -238,7 +245,7 @@ fn checked(
         .get("separationLengthMm")
         .and_then(|v| v.as_f64())
         .ok_or("The Agie Wire EDM post must declare its separation cut length in millimetres")?;
-    Ok(Checked { report, round, jobs, quality, separation })
+    Ok(Checked { report, round, jobs, quality, separation, straight })
 }
 
 /// The job name of `dest`: 1 to 8 uppercase letters or digits, starting with a letter.
@@ -252,7 +259,7 @@ pub(super) fn post(
     dest: &Path,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Posted, Refusal> {
-    let Checked { report, round, jobs, quality, separation } = checked(world, Some(dest), extra, super::verification_report)?;
+    let Checked { report, round, jobs, quality, separation, straight } = checked(world, Some(dest), extra, super::verification_report)?;
     let name = job_name(dest)?;
     let (bundle, works) = match &round {
         Some((job, crate::operation::AgieSketch::Punch(shape))) => {
@@ -269,7 +276,11 @@ pub(super) fn post(
                 1,
             ),
             _ => (
-                camcraft_post::agie::export_group_with_review(&jobs, dest, name, separation)?,
+                camcraft_post::agie::export_group_with_review(&jobs, dest, name, separation)
+                    .map_err(|why| match straight {
+                        Some(arcs) => format!("{why}. {arcs}"),
+                        None => why,
+                    })?,
                 jobs.len(),
             ),
         },

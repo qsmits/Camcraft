@@ -109,15 +109,18 @@ pub(in crate::egui_app) fn typed_in(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) -> 
     typed
 }
 
-fn text_number_key() -> Id {
-    Id::unique("numeric_text_number")
+fn typed_number_key() -> Id {
+    Id::unique("numeric_typed_number")
 }
 
-/// [`typed_in`], with the number of the text as the field shows it. A text that is the one that
-/// stood there leaves the value as it is, so this is the only place that has its number.
-pub(in crate::egui_app) fn typed_number(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) -> Option<f64> {
-    let typed = typed_in(ui, draw);
-    ui.data(|d| d.get_temp::<Option<f64>>(text_number_key())).flatten().filter(|_| typed)
+/// Forget the number of an earlier text edit, before a draw that asks for it.
+pub(super) fn forget_typed_number(ui: &Ui) {
+    ui.data_mut(|d| d.remove::<f64>(typed_number_key()));
+}
+
+/// The number of the text edit that ended since [`forget_typed_number`].
+pub(super) fn typed_number(ui: &Ui) -> Option<f64> {
+    ui.data(|d| d.get_temp::<f64>(typed_number_key()))
 }
 
 /// Where a field keeps that its last text was no number.
@@ -227,13 +230,13 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
             let number = typed.and_then(|t| solidcraft_ui_kit::parse_number(&t));
             let invalid = was_typed && number.is_none();
             commit &= !invalid;
+            if let Some(number) = number {
+                ui.data_mut(|d| d.insert_temp(typed_number_key(), number));
+            }
             ui.data_mut(|d| d.insert_temp(refusal, invalid));
             super::refused::ended(ui, id, invalid);
             if !invalid && was_typed {
-                ui.data_mut(|d| {
-                    d.insert_temp(text_commit_key(), true);
-                    d.insert_temp(text_number_key(), number);
-                });
+                ui.data_mut(|d| d.insert_temp(text_commit_key(), true));
             }
         } else if commit {
             // A drag or an AccessKit value also supplies a new number.

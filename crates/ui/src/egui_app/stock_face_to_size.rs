@@ -143,7 +143,8 @@ pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
         let mut feed = shown;
         let typed = feed_of_text(ui, u, |ui| num_feed_named(ui, u, &mut feed, "Feed"));
         if typed.is_some() || feed != shown {
-            d.spec.set_feed(typed.unwrap_or(feed));
+            // A given one has the rule of each field: the shown number typed again keeps it.
+            d.spec.set_feed(typed.filter(|_| d.spec.feed().is_none()).unwrap_or(feed));
         }
         ui.end_row();
         ui.label("Plunge feed");
@@ -151,7 +152,7 @@ pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
         let mut plunge_feed = shown;
         let typed = feed_of_text(ui, u, |ui| num_feed_named(ui, u, &mut plunge_feed, "Plunge feed"));
         if typed.is_some() || plunge_feed != shown {
-            d.spec.set_plunge_feed(typed.unwrap_or(plunge_feed));
+            d.spec.set_plunge_feed(typed.filter(|_| d.spec.plunge_feed().is_none()).unwrap_or(plunge_feed));
         }
         ui.end_row();
     });

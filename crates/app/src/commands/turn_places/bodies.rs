@@ -117,6 +117,26 @@ fn shares(world: &World, body: &str, stock: &str) -> bool {
     model::find_by_name(world, body).zip(model::find_by_name(world, stock)).is_some_and(|(e, block)| has_share(world, &e, stock, &block))
 }
 
+/// The bodies in the castings under the operation, without the castings. A stock that
+/// is made from a model names that model, and not the part in it (#9722): a body with
+/// a tag counts as in [`sunk`], and one without a tag when it has a share of the stock,
+/// as in [`places_from`]. A stock that is made from a fixture is the jaw that is cut,
+/// so a part without a tag in it says nothing.
+pub(super) fn in_castings(world: &World, op: &Operation) -> Vec<String> {
+    let castings: Vec<_> = sources(world, op).into_iter().filter_map(|n| made_from(world, &n).map(|source| (n, source))).collect();
+    if castings.is_empty() {
+        return Vec::new();
+    }
+    let is_in = |name: &str, tagged: bool| castings.iter().any(|(stock, source)| source != name && if tagged { sunk(world, name, stock) } else { !tagged_now(world, source) && shares(world, name, stock) });
+    model::model_entities(world).into_iter().filter(|(n, e)| is_in(n, model::is_fixture(world, e))).map(|(n, _)| n).collect()
+}
+
+/// Whether the operation goes along with `body` on a stock that is made from it,
+/// while another body in that stock stays: the places can belong to that one.
+pub(super) fn leaves_one_behind(world: &World, op: &Operation, body: &str) -> bool {
+    sources(world, op).iter().any(|n| made_from(world, n).is_some_and(|source| source == body)) && !in_castings(world, op).is_empty()
+}
+
 /// The model that a stock is made from.
 fn made_from(world: &World, stock: &str) -> Option<String> {
     match model::stock_def_of(world, &model::find_by_name(world, stock)?)? {
@@ -185,7 +205,8 @@ pub(super) struct Lay {
     /// The bodies that are in these stocks.
     held: Vec<String>,
     /// The other bodies whose move asks, and where each one lay: the tagged ones
-    /// of [`stocks_of`], and those in the carried box ([`cuts_unnamed`]).
+    /// of [`stocks_of`], those in the carried box ([`cuts_unnamed`]) and those in a
+    /// casting ([`in_castings`]).
     others: Vec<(String, Option<Location>)>,
     /// Those of `bodies` and `others` with a tag, and whether the setup held the
     /// part turned.
@@ -233,7 +254,8 @@ impl Lay {
         let at = |n: String| { let at = lies(world, &n); (n, at) };
         let fixtures: Vec<_> = model::model_entities(world).into_iter().filter(|(_, e)| model::is_fixture(world, e)).map(|(n, _)| n).collect();
         let mut others: Vec<_> = fixtures.iter().filter(|n| stocks.iter().any(|(stock, ..)| sunk(world, n, stock))).cloned().map(at).collect();
-        others.extend(in_carried_box(world, op).into_iter().map(at));
+        let castings = in_castings(world, op).into_iter().filter(|n| !tagged_now(world, n));
+        others.extend(in_carried_box(world, op).into_iter().chain(castings).map(at));
         let bodies: Vec<_> = names.into_iter().map(at).collect();
         let tagged = bodies.iter().chain(&others).map(|(n, _)| n).filter(|n| tagged_now(world, n)).cloned().collect();
         let turned = alignment(world, op.setup.as_deref()).is_some();
@@ -362,10 +384,11 @@ pub(super) fn stocks_of(world: &World, body: &str) -> Vec<String> {
 /// The stocks that name no part, and that `body`, which has no tag, can be the
 /// part of (#8906): a block with several bodies. `MoveModel` does not move such
 /// a block, so the places on it stay behind. A body away from the block is not
-/// its part while a different one is there.
+/// its part while a different one is there. A casting names the model that it is
+/// made from, so each other body with a share of it can be the part (#9722).
 pub(super) fn unnamed_stocks(world: &World, body: &str) -> Vec<String> {
     let can_be = |name: &str| match part_in(world, name) {
-        Part::One(_) => false,
+        Part::One(_) => made_from(world, name).is_some_and(|source| source != body) && shares(world, body, name),
         Part::Unknown(list) if !list.is_empty() => list.iter().any(|n| n == body),
         Part::Unknown(_) => {
             let there = parts_with_share(world, name);

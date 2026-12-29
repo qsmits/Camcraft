@@ -7,6 +7,11 @@ skill and this layer disagree, this layer is correct.
 
 ### Review law
 
+- **What a review is for.** A review is an attempt to find what is wrong with
+  the change. The reviewer tries a case that the author did not try. The
+  evidence table shows what the reviewer tried: a full table is not the goal,
+  and a green run of the author's tests alone finds no new defect. This rule
+  adds no condition to **Only collaborators' reviews count**.
 - **Only collaborators' reviews count.** A collaborator is an account with
   write access to `NeoTech/Camcraft`: `gh api
   repos/NeoTech/Camcraft/collaborators --jq '.[] | select(.permissions.push)
