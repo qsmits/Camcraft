@@ -6,15 +6,14 @@
 //! Provenance: our own fixture; no vendor material consulted.
 //!
 //! Gate map: in the `mcp` suite, under face_to_size (crates/app/tests/mcp.rs);
-//! covers app::open_feeds, app::commands (ChangeOperationKind, EditOperationParams).
+//! covers app::open_feeds, app::commands (RenameTool, EditOperationParams).
 
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, ApplyCuttingData, ChangeOperationKind, ChangeTool, Command, CreateSetup, EditOperationLinks, EditOperationParams, FaceToSize, FaceToSizeSpec, History,
+    ActivateSetup, AddTool, ApplyCuttingData, ChangeTool, Command, CreateSetup, EditOperationLinks, EditOperationParams, FaceToSize, FaceToSizeSpec, History,
     ImportMode, ImportTools, RenameTool, SetOperationSetup, SetSetupStockSource, SetStock, SetStockMaterial, SetWorkMaterial,
 };
 use camcraft_app::commands::operation::ReorderSetup;
 use camcraft_app::model;
-use camcraft_app::operation::{KindInfo, seed_params};
 use camcraft_app::schema::{Location, Operation};
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::open_feeds::{self, OpenFeeds, cap, pair, plunge_of};
@@ -216,9 +215,9 @@ fn the_stored_feeds_are_those_of_before_and_the_lower_one_runs() {
     assert!(steps > 1500 && lower > 500 && slips > 50 && seen.len() == 11, "{steps} {lower} {seen:?}");
 }
 
-/// A change of kind and a new name of the tool keep what is remembered.
+/// A new name of the tool keeps what is remembered.
 #[test]
-fn another_kind_and_another_name_of_the_tool_keep_the_marks() {
+fn another_name_of_the_tool_keeps_the_marks() {
     let world = new_world();
     let mut h = History::default();
     let t = |feed| Tool { rpm: 2000.0, feed, cutting: Vec::new(), ..stock_tool() };
@@ -226,8 +225,6 @@ fn another_kind_and_another_name_of_the_tool_keep_the_marks() {
     let spec = FaceToSizeSpec::new(Some("F".into()), "T".into(), Some([80.0, 60.0, 20.0]), 0.0, -1.0, 0.5, 6.0, true, None, Some(90.0));
     h.execute(&world, FaceToSize::new(&world, &spec).expect("face"));
     h.execute(&world, RenameTool::new(&world, "T", "MILL").expect("name"));
-    let pocket = (0..KindInfo::ALL.len()).find(|i| matches!(seed_params(*i), camcraft_app::operation::OpParams::Adaptive2D { .. })).expect("kind");
-    h.execute(&world, ChangeOperationKind::new(&world, "F", pocket).expect("kind"));
     assert_eq!((feeds(&world), op(&world, "F").1), ((400.0, 90.0), OpenFeeds { feed: true, plunge_feed: false }));
     h.execute(&world, ChangeTool::new(&world, "MILL", t(500.0)).expect("edit"));
     assert_eq!(feeds(&world), (500.0, 90.0));

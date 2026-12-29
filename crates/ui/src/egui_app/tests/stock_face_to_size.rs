@@ -228,3 +228,37 @@ fn another_tool_on_the_page_brings_the_feeds_of_the_command() {
     let op = camcraft_app::model::operation_of(&st.world, &e).expect("an operation");
     assert_eq!(feeds(&op.params), (200.0, 50.0), "the command");
 }
+
+/// In inches the group shows a rounded number: what the user commits is the feed, not the number
+/// of the tool behind it. That one, 395.55, reads 15.57 too.
+#[test]
+fn an_inch_text_in_the_group_is_the_feed() {
+    let mut h = page_with_two_mills();
+    let set = |h: &mut Page, feed: f64| {
+        let st = &mut h.state_mut().state;
+        let e = camcraft_app::model::find_by_name(&st.world, "A-SLOW").expect("tool");
+        let tool = camcraft_app::tools::Tool { feed, ..camcraft_app::model::tool_of(&st.world, &e).expect("tool") };
+        st.history.execute(&st.world, camcraft_app::commands::ChangeTool::new(&st.world, "A-SLOW", tool).expect("edit"));
+        st.doc_version += 1;
+        h.run_steps(2);
+    };
+    set(&mut h, 395.55);
+    h.state_mut().state.pending.push_back(CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
+    h.run_steps(3);
+    assert_eq!(shown(&h), (15.57, 3.86));
+    type_in(&mut h, "Feed", "15.570");
+    type_in(&mut h, "Plunge feed", "3.860");
+    h.get_by_label(APPLY).scroll_to_me();
+    h.run();
+    h.get_by_label(APPLY).click();
+    h.run_steps(3);
+    let feeds = |h: &Page| {
+        let st = &h.state().state;
+        let e = camcraft_app::model::find_by_name(&st.world, "Face to size").unwrap_or_else(|| panic!("{}", *st.status));
+        camcraft_app::open_feeds::pair(&camcraft_app::model::operation_of(&st.world, &e).expect("an operation").params).expect("a Face")
+    };
+    let near = |(f, d): (f64, f64)| (f - 395.478).abs() < 1e-9 && (d - 98.044).abs() < 1e-9;
+    assert!(near(feeds(&h)), "{:?}", feeds(&h));
+    set(&mut h, 200.0);
+    assert!(near(feeds(&h)), "given: {:?}", feeds(&h));
+}

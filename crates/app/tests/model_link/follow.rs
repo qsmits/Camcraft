@@ -75,11 +75,12 @@ fn a_face_pick_follows_its_name_in_the_same_undo_step() {
 #[test]
 fn a_follow_keeps_the_stored_feeds() {
     use camcraft_app::{model, open_feeds as open};
-    let (world, mut h) = picked(FRONT);
+    let world = part_world(Some(plain(&block(40.0))));
+    let mut h = History::default();
+    let mut params = super::area_support::face(9.0);
+    open::put(&mut params, (90_000.0, 30_000.0));
+    land_op(&world, OP, op(sel(PART, face(&world, FRONT)), params, AreaControls::default()));
     let e = model::find_by_name(&world, OP).expect("op");
-    let mut o = model::stored_operation_of(&world, &e).expect("op");
-    open::put(&mut o.params, (90_000.0, 30_000.0));
-    e.entity_view(&world).set(o);
     open::set(&world, &e, open::OpenFeeds { feed: true, plunge_feed: true });
     let feeds = |o: Option<camcraft_app::schema::Operation>| open::pair(&o.expect("op").params).expect("feeds");
     assert!(feeds(model::operation_of(&world, &e)).0 < 90_000.0, "the tool caps it");

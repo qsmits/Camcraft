@@ -25,6 +25,8 @@ mod feed_slips;
 mod feed_shadow;
 #[path = "face_to_size/each_command.rs"]
 mod each_command;
+#[path = "face_to_size/another_kind.rs"]
+mod another_kind;
 #[path = "face_to_size/sequences.rs"]
 mod sequences;
 

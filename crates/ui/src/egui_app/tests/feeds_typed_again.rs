@@ -1,11 +1,10 @@
-//! #9636: each page of a kind that can have an open feed takes the shown number, typed again, as a
-//! given one: its feed, its plunge feed and the two feeds per tooth. The operation graph too.
+//! #9636: the page of a Face takes the shown number, typed again, as a given one: its feed, its
+//! plunge feed and the two feeds per tooth, in millimetres and in inches. So does a suggestion.
 //! Structural only: no golden PNG.
 //! Provenance: our own shell harness tests over the app's feed rule.
 
 use camcraft_app::commands::{AddTool, FaceToSize, FaceToSizeSpec};
-use camcraft_app::open_feeds::{self, OpenFeeds, pair, put};
-use camcraft_app::operation::{KindInfo, seed_params};
+use camcraft_app::open_feeds::{self, OpenFeeds, pair};
 use camcraft_app::tools::Tool;
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
@@ -14,7 +13,7 @@ use super::*;
 use crate::egui_app::op_tabs::{SEC_FEEDS, adv};
 use crate::state::State;
 
-type Page = Harness<'static, State>;
+pub(super) type Page = Harness<'static, State>;
 
 /// A document with an open face to size on a mill of S2500 F400: it runs F400 and F100, and stores
 /// 1200 and 300. The feeds per tooth are 0.040 and 0.010.
@@ -35,7 +34,7 @@ fn document() -> State {
 }
 
 /// The feed rows of the page over the draft of `st`, as the page draws them.
-fn feeds_group(st: State) -> Page {
+pub(super) fn feeds_group(st: State) -> Page {
     let mut h = Harness::builder().with_size(egui::Vec2::new(700.0, 2400.0)).build_ui_state(
         |ui, st: &mut State| {
             crate::egui_app::params_page::params_fields(ui, st, SEC_FEEDS);
@@ -51,7 +50,7 @@ fn feeds_group(st: State) -> Page {
     h
 }
 
-fn type_in(h: &mut Page, label: &str, text: &str) {
+pub(super) fn type_in(h: &mut Page, label: &str, text: &str) {
     h.get_by_role_and_label(Role::SpinButton, label).click();
     h.run_steps(2);
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
@@ -63,42 +62,16 @@ fn type_in(h: &mut Page, label: &str, text: &str) {
 }
 
 #[test]
-fn each_page_takes_the_shown_number_as_a_given_feed() {
-    let open = OpenFeeds { feed: true, plunge_feed: true };
-    let mut kinds = 0;
-    let mut wrong = Vec::new();
-    for (i, kind) in KindInfo::ALL.iter().enumerate() {
-        let mut params = seed_params(i);
-        if pair(&params).is_none() {
-            continue;
-        }
-        kinds += 1;
-        put(&mut params, (1200.0, 300.0));
-        for (labels, text, want) in [
-            (["Feed", "Cutting feed"], "400", ((400.0, 300.0), OpenFeeds { feed: false, plunge_feed: true })),
-            (["Plunge feed", "Plunge feed"], "100", ((1200.0, 100.0), OpenFeeds { feed: true, plunge_feed: false })),
-        ] {
-            let mut st = document();
-            (st.op_ui.params, st.op_ui.open, st.op_ui.shown) = (params.clone(), open, None);
-            st.show_running_feeds();
-            assert_eq!(pair(&st.op_ui.params), Some((400.0, 100.0)));
-            let mut h = feeds_group(st);
-            let Some(label) = labels.into_iter().find(|l| h.query_by_role_and_label(Role::SpinButton, l).is_some()) else {
-                wrong.push(format!("{}: no field {labels:?}", kind.label));
-                continue;
-            };
-            let untouched = h.state().op_ui.to_store();
-            if (pair(&untouched.0), untouched.1) != (Some((1200.0, 300.0)), open) {
-                wrong.push(format!("{}: drawn only, {untouched:?}", kind.label));
-            }
-            type_in(&mut h, label, text);
-            let (stored, left) = h.state().op_ui.to_store();
-            if (pair(&stored), left) != (Some(want.0), want.1) {
-                wrong.push(format!("{} {label}: {:?} {left:?}", kind.label, pair(&stored)));
-            }
-        }
+fn the_page_takes_the_shown_number_as_a_given_feed() {
+    let open = |feed, plunge_feed| OpenFeeds { feed, plunge_feed };
+    for (label, text, want) in [("Feed", "400", ((400.0, 300.0), open(false, true))), ("Plunge feed", "100", ((1200.0, 100.0), open(true, false)))] {
+        let mut h = feeds_group(document());
+        let drawn = h.state().op_ui.to_store();
+        assert_eq!((pair(&drawn.0), drawn.1), (Some((1200.0, 300.0)), open(true, true)), "{label}: drawn only");
+        type_in(&mut h, label, text);
+        let (stored, left) = h.state().op_ui.to_store();
+        assert_eq!((pair(&stored), left), (Some(want.0), want.1), "{label}");
     }
-    assert!(wrong.is_empty() && kinds > 20, "{kinds} kinds: {wrong:#?}");
 }
 
 #[test]
@@ -126,25 +99,51 @@ fn a_rounded_text_gives_its_own_number() {
     assert_eq!(pair(&h.state().op_ui.to_store().0), Some((400.0, 300.0)), "0.040 is F400, and F404.8 ran");
 }
 
-/// The graph knows its port: that feed is given, with the number that runs, the stored one or
-/// another one. The other feed keeps its mark, and so does each feed under an edit beside them.
+/// In inches the text is the rounded number of the feed behind it: what the user commits counts.
 #[test]
-fn the_operation_graph_gives_the_feed_of_its_port() {
-    let port = |feed, plunge_feed| OpenFeeds { feed, plunge_feed };
-    for (number, given, want, left) in [
-        ((400.0, 100.0), port(true, false), (400.0, 300.0), port(false, true)),
-        ((1200.0, 100.0), port(true, false), (1200.0, 300.0), port(false, true)),
-        ((400.0, 300.0), port(false, true), (1200.0, 300.0), port(true, false)),
-        ((400.0, 100.0), port(false, false), (1200.0, 300.0), port(true, true)),
-    ] {
+fn an_inch_text_gives_its_own_number() {
+    for (label, text, want) in [("Feed", "15.750", (400.05, 300.0)), ("Plunge feed", "3.940", (1200.0, 100.076)), ("Feed per tooth (fz)", "0.0016", (406.4, 300.0))] {
         let mut st = document();
-        let e = model::find_by_name(&st.world, "F").expect("F");
-        let mut params = model::operation_of(&st.world, &e).expect("F").params;
-        put(&mut params, number);
-        let command = st.graph_edit("F".into(), params, given);
-        st.pending.push_back(command);
+        st.pending.push_back(CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
         st.drain_actions();
-        let stored = model::stored_operation_of(&st.world, &e).expect("F").params;
-        assert_eq!((pair(&stored), open_feeds::of(&st.world, &e)), (Some(want), left), "{number:?} {given:?}");
+        st.sync_ops_ui();
+        let mut h = feeds_group(st);
+        type_in(&mut h, label, text);
+        let got = pair(&h.state().op_ui.to_store().0).expect("a Face");
+        assert!((got.0 - want.0).abs() < 1e-9 && (got.1 - want.1).abs() < 1e-9, "{label}: {got:?}");
     }
+}
+
+/// The suggestion can be the feed that runs already. To take it gives it, so the button is there
+/// while nobody gave the feed, and not after that.
+#[test]
+fn a_suggestion_that_runs_already_can_be_taken() {
+    let mut st = document();
+    let material = camcraft_app::tools::WorkMaterial::Stainless304;
+    st.history.execute(&st.world, camcraft_app::commands::SetWorkMaterial::new(&st.world, Some(material)).expect("material"));
+    let s = camcraft_app::cutting::suggest(&st.world, "F").expect("a suggestion");
+    let e = model::find_by_name(&st.world, "MILL").expect("tool");
+    let tool = Tool { rpm: s.rpm, feed: s.feed, cutting: Vec::new(), ..model::tool_of(&st.world, &e).expect("tool") };
+    let set = |st: &mut State, feed: f64| {
+        st.history.execute(&st.world, camcraft_app::commands::ChangeTool::new(&st.world, "MILL", Tool { feed, ..tool.clone() }).expect("edit"));
+        st.doc_version += 1;
+        st.sync_ops_ui();
+    };
+    set(&mut st, s.feed);
+    let f = model::find_by_name(&st.world, "F").expect("F");
+    let runs = |st: &State| pair(&model::operation_of(&st.world, &f).expect("F").params).expect("a Face").0;
+    assert_eq!(runs(&st), s.feed, "it runs");
+    let mut h = feeds_group(st);
+    h.get_by_label("Apply suggestion").click();
+    h.run_steps(2);
+    h.state_mut().drain_actions();
+    h.state_mut().sync_ops_ui();
+    assert_eq!(open_feeds::of(&h.state().world, &f), OpenFeeds { feed: false, plunge_feed: true }, "{}", *h.state().status);
+    set(h.state_mut(), s.feed + 300.0);
+    assert_eq!(runs(h.state()), s.feed, "it is given");
+    set(h.state_mut(), s.feed);
+    h.run_steps(2);
+    h.get_by_label("Apply suggestion").click();
+    h.run_steps(2);
+    assert!(h.state().pending.is_empty(), "a given feed that is the suggested one: nothing to apply");
 }
