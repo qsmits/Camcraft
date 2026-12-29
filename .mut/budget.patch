@@ -1,0 +1,11 @@
+--- a/crates/app/src/fixture_stack/rests.rs
++++ b/crates/app/src/fixture_stack/rests.rs
+@@ -20,7 +20,7 @@
+     let mut out = Vec::new();
+     for up in &all {
+         for low in all.iter().filter(|low| low.name != up.name) {
+-            if pair::read(up, low, &mut pairs)?.seat {
++            if pair::read(up, low, &mut pairs).is_some_and(|p| p.seat) {
+                 out.push((up.name.clone(), low.name.clone()));
+             }
+         }
