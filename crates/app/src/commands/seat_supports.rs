@@ -39,15 +39,11 @@ pub(super) struct Stack {
 
 /// What comes along with a vise.
 pub(super) enum Along {
-    /// Nothing is under it, or it keeps its height.
+    /// Nothing is under it, or that is right where it is.
     Nothing,
     Moves(Stack),
     /// Why the stack stays.
     Stays(String),
-}
-
-fn mutant(n: &str) -> bool {
-    std::env::var("MUT").as_deref() == Ok(n)
 }
 
 fn pose(world: &World, name: &str) -> Option<Location> {
@@ -77,7 +73,10 @@ pub(super) fn of(world: &World, setup: Option<&str>, finding: &Finding) -> Along
     }
     let moves: Vec<(&str, Location)> = finding.steps.iter().filter_map(|s| if let Step::Move(n, at) = s { Some((n.as_str(), *at)) } else { None }).collect();
     let Some((from, to)) = pose(world, name).zip(moves.iter().find(|m| m.0 == name).map(|m| m.1)) else { return Along::Nothing };
-    if !mutant("height_only") && (to.pos.z - from.pos.z).abs() <= TOL {
+    // Bolts keep their hole: the plate goes the whole way of its vise, not only up.
+    let whole = bolted_to(world, name).is_some() && from.rot == to.rot;
+    let by = Point3::new(if whole { to.pos.x - from.pos.x } else { 0.0 }, if whole { to.pos.y - from.pos.y } else { 0.0 }, to.pos.z - from.pos.z);
+    if [by.x, by.y, by.z].iter().all(|d| d.abs() <= TOL) {
         return Along::Nothing;
     }
     let here: Vec<String> = fixture::tagged(world, setup).into_iter().map(|(n, _)| n).collect();
@@ -92,8 +91,7 @@ pub(super) fn of(world: &World, setup: Option<&str>, finding: &Finding) -> Along
     while let Some(n) = ask.pop() {
         let under = on.iter().filter(|(up, _)| *up == n).map(|(_, low)| low);
         let over = on.iter().filter(|(_, low)| *low == n && !own(&n)).map(|(up, _)| up);
-        let first = names.is_empty();
-        for next in under.filter(|_| first || !mutant("not_down")).chain(over.filter(|_| !mutant("one_way"))) {
+        for next in under.chain(over) {
             if !own(next) && !names.contains(next) {
                 names.push(next.clone());
                 ask.push(next.clone());
@@ -105,9 +103,6 @@ pub(super) fn of(world: &World, setup: Option<&str>, finding: &Finding) -> Along
         return Along::Nothing;
     }
     let bolted = |n: &str| bolted_to(world, n).is_some_and(|p| names.contains(&p));
-    // Bolts keep their hole: the plate goes the whole way of its vise, not only up.
-    let whole = !mutant("bolt_way") && bolted(name) && from.rot == to.rot;
-    let by = Point3::new(if whole { to.pos.x - from.pos.x } else { 0.0 }, if whole { to.pos.y - from.pos.y } else { 0.0 }, to.pos.z - from.pos.z);
     if let Some(why) = stopped(world, setup, &here, &names, by) {
         return Along::Stays(stays(&names, &why));
     }
@@ -119,7 +114,7 @@ pub(super) fn of(world: &World, setup: Option<&str>, finding: &Finding) -> Along
 fn stopped(world: &World, setup: Option<&str>, here: &[String], names: &[String], by: Point3) -> Option<String> {
     let away = |n: &String| !here.contains(n);
     let foreign = names.iter().find(|n| away(n)).cloned().or_else(|| names.iter().flat_map(|n| mount::riders(world, n)).find(away));
-    if let Some(n) = foreign.filter(|_| !mutant("foreign")) {
+    if let Some(n) = foreign {
         return Some(format!("'{n}' is bolted to the stack and stands in another setup"));
     }
     let held = match held_stock::standing(world, setup) {
@@ -135,13 +130,13 @@ fn stopped(world: &World, setup: Option<&str>, here: &[String], names: &[String]
         let Some(b) = model::find_by_name(world, n).and_then(|e| model::entity_world_aabb(world, &e)) else { return true };
         near(&b, Point3::ZERO, &stock) || near(&b, by, &stock)
     };
-    if let Some(n) = names.iter().find(at_stock).filter(|_| !mutant("at_stock")) {
+    if let Some(n) = names.iter().find(at_stock) {
         return Some(format!("'{n}' stands at the stock"));
     }
-    if !mutant("lift") && by.z > if mutant("lift_tight") { 9.0 } else { most_lift(&stock, &held) } {
+    if by.z > most_lift(&stock, &held) {
         return Some(format!("a lift of {:.3} mm is more than was cut off under the part, so a fixture can be missing", by.z));
     }
-    (!mutant("no_table") && by.z < 0.0 && fixture::table_box(world, setup).is_none())
+    (by.z < -TOL && fixture::table_box(world, setup).is_none())
         .then(|| "the machine states no table, so nothing shows what is under the lowest fixture".to_owned())
 }
 
@@ -166,10 +161,10 @@ impl Stack {
 
     /// Why it must not stand there, once all steps ran.
     pub(super) fn wrong(&self, r: &Rehearsal, setup: Option<&str>) -> Option<String> {
-        if let Some((_, why)) = r.clash().filter(|_| !mutant("clash")) {
+        if let Some((_, why)) = r.clash() {
             return Some(stays(&self.names, &why));
         }
-        if mutant("below_table") || self.by.z >= 0.0 {
+        if self.by.z >= -TOL {
             return None;
         }
         let below = fixture::below_the_table(r.world(), setup).into_iter().find(|(n, _)| self.names.contains(n));
@@ -180,7 +175,7 @@ impl Stack {
 /// The gaps that the steps made, in words: a fixture that had none before.
 pub(super) fn new_gaps(world: &World, r: &Rehearsal, setup: Option<&str>) -> Vec<String> {
     let was = open_gaps(world, setup);
-    let new = open_gaps(r.world(), setup).into_iter().filter(|g| !was.iter().any(|w| w.fixture == g.fixture) && !mutant("gap_words"));
+    let new = open_gaps(r.world(), setup).into_iter().filter(|g| !was.iter().any(|w| w.fixture == g.fixture));
     new.map(|g| match g.word.gap {
         Some(gap) if gap > 0.0 => format!("'{}' then stands {gap:.3} mm over '{}'", g.fixture, g.word.over),
         _ => format!("the gap between '{}' and '{}' is then not known", g.fixture, g.word.over),

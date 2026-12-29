@@ -9,8 +9,9 @@ or says why a gap is left. Point 1 of the issue only.
 2. **A bolted vise keeps its hole.** Its plate goes the whole way of the vise,
    also sideways when the jaws close on milled sides. Under a vise that only
    stands on the plate, the plate changes its height only.
-3. **Only a change of height moves a stack.** When only the jaws close, the
-   plate stays, and a bolted vise leaves its hole as before.
+3. **When only the jaws close**, a plate that the vise only stands on stays. A
+   plate that the vise is bolted to goes sideways with it (item 2). When that
+   plate must stay (items 4 and 5), the vise leaves its hole, as before.
 4. **What holds or touches the stock stays, and the stack with it.** This is
    judged by the boxes. A clamp on the part, a stop at its side and a second
    vise with the part all stand right where they are.

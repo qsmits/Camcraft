@@ -203,8 +203,8 @@ block or a chuck then stands off the stock or in it, the Issues card says which
 one and by how much, and the post is held. Press **Put the part in the vise**
 (for other fixtures **Seat on the stock**), or **Part hangs here** if nothing
 carries the part and the jaws hold it. The plate or the riser that a vise stands
-on goes up or down with the vise, and a vise that is bolted to a plate keeps its
-hole when it changes its height. The status line names each fixture that moved.
+on goes up or down with the vise. A plate that the vise is bolted to also goes
+sideways with it, so the vise keeps its hole. The status line names each fixture that moved.
 The plate stays when a fixture on it is at the stock too, when it would come into
 another fixture, when it would go up by more than was cut off under the part
 (10 mm or less is always permitted), or when it must go down and the machine

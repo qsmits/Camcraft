@@ -160,6 +160,17 @@ fn jaws_that_only_close_leave_the_plate() {
 }
 
 #[test]
+fn a_bolted_vise_keeps_its_hole_when_its_jaws_only_close() {
+    let (mut j, vise, plate) = on_a(20.0 * 25.4, true, 0.0);
+    bolt(&mut j, &vise, &plate, Point3::new(0.0, 26.86, 0.0));
+    let was = pose(&j.0, &plate);
+    assert_eq!(seat_it(&mut j, &vise), names(&[&vise, &plate]));
+    let now = pose(&j.0, &plate);
+    assert!(near(now.y - was.y, -2.86) && near(now.z, was.z) && near(now.x, was.x), "{was:?} {now:?}");
+    assert_eq!(mounted(&j.0, &vise).as_deref(), Some(plate.as_str()));
+}
+
+#[test]
 fn a_stack_goes_down_where_the_machine_states_its_table() {
     let (mut j, vise, plate) = on_a_plate(false, 3.0);
     table_at(&j.0, -500.0);
