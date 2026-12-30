@@ -230,7 +230,10 @@ A strap clamp must press on the stock. When the stock changes, the strap stays
 at its height. **Issues** then names the clamp with the distance: its strap
 "is 2.000 mm over the stock", or the stock stands in its strap. The post is
 held when nothing else holds the stock, and when stock stands in the strap.
-A block under the strap keeps the strap up, but it does not hold the stock.
+A block that stands beside the stock keeps the strap up, but it does not hold
+the stock. Packing that lies on the stock right under the strap does: the post
+goes on, and a warning names the packing. Check that it cannot move. Two pads
+one on the other do not count as packing: use one pad of the full height.
 Beside a vise or a clamp that holds the stock, a strap with air under it is a
 warning. Set the clamp height that the message gives, or move the clamp.
 

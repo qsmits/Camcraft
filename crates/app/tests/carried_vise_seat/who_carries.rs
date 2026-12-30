@@ -11,6 +11,8 @@ mod alone;
 mod clamps;
 #[path = "clamps_excuse.rs"]
 mod clamps_excuse;
+#[path = "clamps_packing.rs"]
+mod clamps_packing;
 #[path = "dovetail.rs"]
 mod dovetail;
 #[path = "law.rs"]

@@ -10,6 +10,8 @@
 //!   it. Beside one of those it is a warning, as a lower carrier beside one that touches.
 //!   A fixture that the strap presses on is named: it keeps the strap up, and it does not
 //!   hold the stock.
+//! - **Packing carries the clamp to the stock** ([`under`]): a fixture that lies on the
+//!   stock right under the strap. That clamp holds the stock, with a warning that names it.
 //! - **Stock in the strap holds the post**, with the depth. Material over the strap is no
 //!   contact: a toe can stand in a slot.
 //! - **A clamp beside the stock** can be there for a fixture. Pressed on one it is quiet
@@ -210,31 +212,51 @@ pub(super) fn press(s: &Scene, t: &Steel) -> Option<bool> {
     }
 }
 
-/// The fixture that the strap presses on: steel under it that ends at its underside, and
-/// none of it in the strap. Another clamp is no such fixture: two loose ones would excuse
-/// each other.
-fn pressed<'a>(s: &'a Scene, t: &Steel, strap: &Strap) -> Option<&'a Steel> {
+/// Is the top of the stock at `z` on the line at `x`, `y`? The sides of a stock from the
+/// grid are known to a cell: the top must be there a cell to each side too.
+fn lies(s: &Scene, (x, y): (f64, f64), z: f64) -> bool {
+    let d = if s.held.tol > TOL { s.held.cell() } else { 0.0 };
+    let top = |x, y| s.held.spans_at(x, y).is_ok_and(|m| m.iter().any(|m| (m.1 - z).abs() <= TOL));
+    [-d, 0.0, d].iter().all(|i| [-d, 0.0, d].iter().all(|j| top(x + i, y + j)))
+}
+
+/// Does the strap press on `o`: steel under it that ends at its underside, and none of it
+/// in the strap? `None`: no. `Some(true)`: `o` is packing. On one line one unbroken piece of
+/// it goes from the top of the stock to the strap, and under the strap none of it is in the
+/// stock.
+fn under(s: &Scene, strap: &Strap, o: &Steel) -> Option<bool> {
     let (low, top) = strap.z;
-    s.tagged.iter().filter(|o| o.name != t.name && !is_clamp(&o.def)).find(|o| {
-        let near = o.solid.is_some_and(|b| b.min.z < low && b.max.z >= low - TOL);
-        let over = || o.footprint().is_some_and(|(plan, foot)| crate::held_stock::overlap((&strap.plan, strap.foot), (&plan, foot)));
-        if !near || !over() {
-            return false;
+    o.solid.filter(|b| b.min.z < low && b.max.z >= low - TOL)?;
+    let (plan, foot) = o.footprint()?;
+    if !crate::held_stock::overlap((&strap.plan, strap.foot), (&plan, foot)) {
+        return None;
+    }
+    let facets = model::find_by_name(s.world, &o.name).and_then(|e| model::world_facets(s.world, &e))?;
+    let mesh = FixtureMesh::build(&facets).ok()?;
+    let mut budget = MESH_VISIT_BUDGET;
+    let (mut on, mut packs, mut clear) = (false, false, true);
+    for (x, y) in points(&strap.plan, less(strap.foot, TOL)) {
+        // Not read, or through the strap.
+        let steel = mesh.steel_on_line(x, y, &mut budget)?;
+        if budget == 0 || steel.iter().any(|z| z.1 > low + TOL && z.0 < top - TOL) {
+            return None;
         }
-        let facets = model::find_by_name(s.world, &o.name).and_then(|e| model::world_facets(s.world, &e));
-        let Some(mesh) = facets.and_then(|f| FixtureMesh::build(&f).ok()) else { return false };
-        let mut budget = MESH_VISIT_BUDGET;
-        let mut on = false;
-        for (x, y) in points(&strap.plan, less(strap.foot, TOL)) {
-            // Not read, or through the strap.
-            let Some(steel) = mesh.steel_on_line(x, y, &mut budget) else { return false };
-            if budget == 0 || steel.iter().any(|z| z.1 > low + TOL && z.0 < top - TOL) {
-                return false;
-            }
-            on |= steel.iter().any(|z| (z.1 - low).abs() <= TOL);
+        let stock = s.held.spans_at(x, y);
+        clear &= stock.is_ok_and(|m| !steel.iter().any(|z| m.iter().any(|m| z.1.min(m.1) - z.0.max(m.0) > TOL)));
+        for z in steel.iter().filter(|z| (z.1 - low).abs() <= TOL) {
+            on = true;
+            packs = packs || lies(s, (x, y), z.0);
         }
-        on
-    })
+    }
+    on.then_some(packs && clear)
+}
+
+/// The fixture that the strap of clamp `t` presses on, and if it is packing: that one comes
+/// first. Another clamp is no such fixture: two loose ones would excuse each other.
+fn pressed<'a>(s: &'a Scene, t: &Steel, strap: &Strap) -> Option<(&'a Steel, bool)> {
+    let all = s.tagged.iter().filter(|o| o.name != t.name && !is_clamp(&o.def));
+    let on: Vec<_> = all.filter_map(|o| Some((o, under(s, strap, o)?))).collect();
+    on.iter().find(|o| o.1).or(on.first()).copied()
 }
 
 /// A clamp and what was read of it, or why nothing was.
@@ -242,6 +264,8 @@ struct Seen<'a> {
     steel: &'a Steel,
     /// With the contact, and if the grid of the stock leaves it open.
     read: Result<(Strap, Contact, bool), &'static str>,
+    /// What it presses on in place of the stock ([`pressed`]).
+    on: Option<(&'a Steel, bool)>,
 }
 
 /// Can `o`, which is no strap clamp, hold the stock where the document does not know its
@@ -262,12 +286,20 @@ pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
                 let (contact, open) = read(s, &p);
                 (p, contact, open)
             });
-            Seen { steel, read }
+            let on = match &read {
+                Ok((p, Contact::Air(_) | Contact::Beside, false)) => pressed(s, steel, p),
+                _ => None,
+            };
+            Seen { steel, read, on }
         })
         .collect();
-    let presses = clamps.iter().any(|c| matches!(c.read, Ok((_, Contact::Touches, false))));
+    let presses = clamps.iter().any(|c| match c.read {
+        Ok((_, Contact::Touches, false)) => true,
+        Ok((_, Contact::Air(_), false)) => c.on.is_some_and(|o| o.1),
+        _ => false,
+    });
     let held = !holders.is_empty() || presses || s.tagged.iter().any(|o| can_hold(s, o));
-    for Seen { steel: t, read } in clamps {
+    for Seen { steel: t, read, on } in clamps {
         let (strap, contact, open) = match read {
             Ok(read) => read,
             Err(why) => {
@@ -302,9 +334,8 @@ pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
                 f.refusal = Some("correct its clamp height, or move it to where its strap lies on the stock".into());
                 out.push(f);
             }
-            Contact::Air(gap) => out.push(air(s, t, &strap, gap, held)),
+            Contact::Air(gap) => out.push(air(s, t, &strap, gap, held, on)),
             Contact::Beside => {
-                let on = pressed(s, t, &strap);
                 if held && on.is_some() {
                     continue;
                 }
@@ -315,7 +346,7 @@ pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
                 }
                 let far = beside::beside(s, t);
                 let far = if far > TOL { format!(", and the stock is {far:.3} mm beside it") } else { String::new() };
-                let on = on.map_or_else(String::new, |o| format!(". It presses on '{}'", o.name));
+                let on = on.map_or_else(String::new, |(o, _)| format!(". It presses on '{}'", o.name));
                 out.push(loose(s, t, format!("{what}{far}{on}. Check what holds the stock")));
             }
         }
@@ -323,21 +354,24 @@ pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
 }
 
 /// The finding on clamp `t` with `gap` mm of air under its strap. `held`: something else
-/// has the stock.
-fn air(s: &Scene, t: &Steel, strap: &Strap, gap: f64, held: bool) -> Finding {
+/// has the stock. `on`: what it presses on.
+fn air(s: &Scene, t: &Steel, strap: &Strap, gap: f64, held: bool, on: Option<(&Steel, bool)>) -> Finding {
+    if let Some((o, true)) = on {
+        let what = format!("it presses on {} through '{}' only", s.held.words(), o.name);
+        return loose(s, t, format!("{what}. Check that '{}' cannot move", o.name));
+    }
     let what = format!("its strap is {gap:.3} mm over {}, so it does not press on it", s.held.words());
     let height = strap.height - gap;
     let mut cure = "move it to where its strap lies on the stock".to_owned();
     if height > TOL {
         cure = format!("set its clamp height to {height:.3} mm, or {cure}");
     }
-    let on = pressed(s, t, strap);
     if held {
-        let more = on.map_or_else(|| format!(". To clamp there, {cure}"), |o| format!(": it presses on '{}'. Check what holds the stock", o.name));
+        let more = on.map_or_else(|| format!(". To clamp there, {cure}"), |(o, _)| format!(": it presses on '{}'. Check what holds the stock", o.name));
         return loose(s, t, what + &more);
     }
     let mut on_what = String::new();
-    if let Some(o) = on {
+    if let Some((o, _)) = on {
         // That fixture keeps the strap up: a lower clamp height alone does not help.
         on_what = format!(": it presses on '{}'", o.name);
         cure = format!("take '{}' away from under its strap, then {cure}", o.name);

@@ -13,7 +13,7 @@ use super::*;
 use camcraft_app::commands::MoveFixture;
 
 /// The own block, and a vise or a chuck that lost it.
-fn lost(vise: bool) -> (Job, String) {
+pub(super) fn lost(vise: bool) -> (Job, String) {
     let mut j = own(true);
     let far = at(500.0, 0.0, 0.0);
     let name = if vise {
@@ -26,7 +26,7 @@ fn lost(vise: bool) -> (Job, String) {
     (j, name)
 }
 
-fn level(world: &World, name: &str) -> Vec<Level> {
+pub(super) fn level(world: &World, name: &str) -> Vec<Level> {
     seat_check::findings(world).iter().filter(|f| f.fixture == name).map(|f| f.level).collect()
 }
 
@@ -151,10 +151,10 @@ fn ends(blocks: usize, long: f64, height: f64) -> (Job, [String; 2], Vec<String>
 
 /// A contour round a part in the middle, from the top of the stock. The clearance is over
 /// the clamps.
-fn outline(j: &mut Job, height: f64) {
+pub(super) fn outline(j: &mut Job, height: f64) {
     let mut cut = contour(height, 13.0);
     if let OpParams::Contour { clearance_z, .. } = &mut cut {
-        *clearance_z = Height::fixed(90.0);
+        *clearance_z = Height::fixed(100.0);
     }
     j.1.execute(&j.0, ImportModel::from_mesh("tall", cube(Point3::new(-28.0, -20.0, 4.0), Point3::new(28.0, 20.0, height))));
     op(&j.0, &mut j.1, "Outline", SrcRef::Entity("tall".into()), cut);
