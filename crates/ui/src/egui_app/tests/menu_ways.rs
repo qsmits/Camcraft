@@ -67,13 +67,8 @@ fn the_panel_setups_window_has_the_switches() {
     let hit = panes::search_hits(&h.state().state, "Panels").into_iter().find(|x| x.cmd == Cmd::View).expect("a result");
     assert!(panes::search_run(&mut h.state_mut().state, &hit));
     h.run_steps(4);
-    for graph in [false, true] {
-        h.state_mut().state.debug_op_graph = graph;
-        h.run_steps(2);
-        for row in layout::ROWS.into_iter().filter(|r| matches!(r, ViewRow::Panel(_))) {
-            let shown = h.query_by_role_and_label(Role::CheckBox, layout::row_label(row)).is_some();
-            assert_eq!(shown, layout::listed(row, graph), "{}", layout::row_label(row));
-        }
+    for row in layout::ROWS.into_iter().filter(|r| matches!(r, ViewRow::Panel(_))) {
+        assert!(h.query_by_role_and_label(Role::CheckBox, layout::row_label(row)).is_some(), "{}", layout::row_label(row));
     }
     let open = h.state().state.panels_open.get(Panel::AiChat);
     h.get_by_role_and_label(Role::CheckBox, "AI Chat").click();
@@ -108,5 +103,57 @@ fn the_theme_is_in_settings_and_help_has_its_button() {
     h.run_steps(3);
     for row in ["Tips", "Keyboard shortcuts", "User guide", panes::ABOUT] {
         assert!(button(&h, row), "{row} is under the Help button");
+    }
+}
+
+/// Commands whose place is a control that the table does not list. Each
+/// row says where; the test below reads the other places from the code.
+const OTHER_PLACES: &[(Cmd, &str)] = &[
+    (Cmd::Settings, "the gear at the right end of the bar"),
+    (Cmd::Theme, "Settings > Appearance"),
+    (Cmd::Measure, "the Display menu of the viewport bar"),
+    (Cmd::Copy, "the context menu of an operation in the Browser"),
+    (Cmd::Paste, "the context menu of an operation in the Browser"),
+    (Cmd::Delete, "the context menu of an operation in the Browser"),
+    (Cmd::ApplyCutRecipe, "the Operations row of the Browser"),
+];
+
+/// Commands that only the command search and a key reach, each with its
+/// reason (#9758). Empty today: a command goes here only on purpose.
+const SEARCH_ONLY: &[(Cmd, &str)] = &[];
+
+/// #9758: each command of the table has a visible place, read from the live surfaces: the
+/// buttons and the menus of the ribbon groups (`left_groups`, `run_group`), the File menu, the
+/// quick actions, the menus of the bar (`app_bar_view::MENUS`: View is Cmd::View), the viewport
+/// bar's catalogue, and the controls of `OTHER_PLACES`; or it stands in `SEARCH_ONLY` with a
+/// reason. A command that loses its last place turns this test red, also View out of the bar and
+/// one ribbon command dropped. The rule of the UI owner (29 Dec): a ribbon button is an action;
+/// what opens a place or changes the window stands in the Browser, the View menu or Settings
+/// (`docs/ui/design.md`, the ribbon).
+#[test]
+fn each_command_has_a_visible_place_or_stands_in_the_search_only_list() {
+    use camcraft_app::machine::Kind;
+    use crate::egui_app::viewport_toolbar::{CATALOGUE, cmd_of};
+    let mut visible: Vec<Cmd> = Vec::new();
+    for kind in [Kind::Mill, Kind::Lathe, Kind::WireEdm] {
+        for setups in [0, 1, 3] {
+            let facts = panes::RowFacts { families: crate::ribbon_tabs::families(kind, false, &[]), setup: None, setups };
+            for g in panes::left_groups(&facts, &[]).into_iter().chain([panes::run_group()]) {
+                visible.extend(g.cells);
+                visible.extend(g.menu);
+            }
+        }
+    }
+    visible.extend(panes::TABLE.iter().filter(|r| r.menu == Some(panes::Menu::File)).map(|r| r.cmd));
+    visible.extend(panes::QUICK.iter().map(|q| q.cmd));
+    if panes::menu_keys().contains(&"view") {
+        visible.push(Cmd::View);
+    }
+    visible.extend(CATALOGUE.iter().filter_map(|n| cmd_of(*n)));
+    visible.extend(OTHER_PLACES.iter().map(|(c, _)| *c));
+    for r in panes::TABLE {
+        let listed = SEARCH_ONLY.iter().any(|(c, why)| *c == r.cmd && !why.is_empty());
+        assert!(visible.contains(&r.cmd) || listed, "{} has no visible place and is not in the search-only list", r.label);
+        assert!(!(listed && visible.contains(&r.cmd)), "{} is in the search-only list but has a visible place", r.label);
     }
 }

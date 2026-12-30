@@ -1,8 +1,7 @@
 //! The "Operation graph" panel (#7534): the selected operation as a graph
 //! of its stages. A normal dock panel (dock, resize, float, tab
-//! like the other panels), toggled from View > Panels. Its row is listed and
-//! the panel is built only while the "DEBUG Operation graph" setting is on;
-//! it is closed on a fresh State.
+//! like the other panels), toggled from View > Debug (#9758: no setting stands
+//! between the row and the card). It is closed on a fresh State.
 //!
 //! It draws the [`StageTrace`] that the app crate builds from a
 //! [`StageProvider`] in an egui-snarl node editor (the maintainer's word on
@@ -36,7 +35,7 @@ pub(crate) const NOTE: &str = "Edit a value to change the operation, as in Prope
 #[cfg(test)]
 pub(crate) use view::{StageView, port as port_of, snarl_of};
 
-/// The exact label of the View > Panels row and the panel's card title.
+/// The exact label of the View > Debug row and the panel's card title.
 pub(crate) const ROW: &str = "Operation graph";
 
 /// The step between two columns and two rows of the first layout, in graph
@@ -78,11 +77,10 @@ impl Layout {
     }
 }
 
-/// Whether the panel is built: the setting is on and the panel is open.
-/// With the setting off the workspace closes the panel, so nothing below
-/// this runs.
+/// Whether the panel is built: its card is open (#9758: no setting stands
+/// between View > Debug and the card).
 pub(crate) fn built(state: &State) -> bool {
-    state.debug_op_graph && state.panels_open.operation_graph
+    state.panels_open.operation_graph
 }
 
 /// The panel body (called by the shell's dock bridge while the panel is

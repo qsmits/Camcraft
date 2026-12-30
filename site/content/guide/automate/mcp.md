@@ -627,7 +627,7 @@ Each call is a `tools/call`; the answers below are shortened.
 ## The AI Chat panel
 
 The window has a dock pane for talking to an AI model without leaving the
-app. Open it from **View > Panels > AI Chat**; it opens beside Properties.
+app. Open it from **View > AI Chat**; it opens beside Properties.
 It calls the same MCP tools as an outside agent, so every edit is an
 undoable command with the same checks.
 

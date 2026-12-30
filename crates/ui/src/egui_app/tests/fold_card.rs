@@ -118,13 +118,19 @@ fn a_drag_from_a_folded_strip_does_not_orbit_the_view() {
     fold_both(&mut h);
     let Some(from) = leaf_rect(&h.state().dock, &Tab::Properties).map(|r| r.center()) else { panic!("the strip") };
     let (_, yaw, pitch) = view_facts(&h);
-    set_pos(&mut h, from);
-    h.run_steps(2);
-    button_at(&mut h, egui::PointerButton::Primary, from, true);
+    // A drag of a card repaints on its own while it lasts (the live outline of the
+    // landing, #9759): one event and two frames at a time, no `run` to rest.
+    let event = |h: &mut Harness<'static, ShellUi>, e: egui::Event| {
+        h.input_mut().events.push(e);
+        h.run_steps(2);
+    };
+    let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    event(&mut h, egui::Event::PointerMoved(from));
+    event(&mut h, button(from, true));
     for step in 1..=4 {
-        set_pos(&mut h, from - Vec2::new(40.0 * step as f32, -25.0 * step as f32));
+        event(&mut h, egui::Event::PointerMoved(from - Vec2::new(40.0 * step as f32, -25.0 * step as f32)));
     }
-    button_at(&mut h, egui::PointerButton::Primary, from - Vec2::new(160.0, -100.0), false);
+    event(&mut h, button(from - Vec2::new(160.0, -100.0), false));
     h.run_steps(3);
     let (_, now_yaw, now_pitch) = view_facts(&h);
     assert_eq!((now_yaw, now_pitch), (yaw, pitch), "a drag from the strip orbited the view");

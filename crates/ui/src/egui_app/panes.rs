@@ -58,6 +58,7 @@ mod section_drop;
 mod status_bar;
 pub(crate) mod status_chips;
 pub(super) mod table;
+mod app_bar_view;
 mod view_menus;
 
 pub use app_bar::app_bar;
@@ -80,10 +81,14 @@ pub(super) use cmd::{GENERATE_NAME, label_of, ribbon_plan, text_of, tip_of};
 #[cfg(test)]
 pub(super) use app_bar::{FEEDBACK, FILE_MENU, HELP, HELP_URL, HIDE_DONATE, NAME};
 #[cfg(test)]
+pub(super) use app_bar_view::{VIEW_MENU, menu_keys};
+#[cfg(test)]
 pub(super) use app_bar_doc::{CLOSE_TAB, MORE_TABS, NEW_TAB, QUICK, document_name, tab_fill};
 #[cfg(test)]
 pub(super) use menu_bar::{menu_cmds, ribbon_cmds};
 pub(super) use view_menus::RIBBON;
+#[cfg(test)]
+pub(super) use view_menus::{AUTO_LOAD, DELETE_SETUP, RESET, SAVE_SETUP};
 #[cfg(test)]
 pub(super) use view_menus::dots;
 pub(super) use table::TABLE;

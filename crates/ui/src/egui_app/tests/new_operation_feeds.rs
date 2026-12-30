@@ -102,7 +102,6 @@ fn the_graph_gives_the_port_that_was_edited() {
         ("Stepdown", "0.4", NEW, (800.0, 200.0)),
     ] {
         let mut st = document();
-        st.debug_op_graph = true;
         st.pending.push_back(CommandKind::Select(Some("P".into())));
         st.drain_actions();
         let mut h = super::op_graph_edit::graph(st);

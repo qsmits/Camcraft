@@ -150,10 +150,11 @@ library…** reads one back, so tools are reused across jobs.
 
 ## Save a panel arrangement
 
-Open **View > Panels > Panel setups...** after arranging the panels. Enter
-a name and choose **Save current setup**. Choose **Load** beside a saved
-arrangement to restore it, or **Delete** to remove it. **Reset layout** returns to the
-default arrangement.
+Open **View > Save current setup…** after arranging the panels. Enter
+a name and choose **Save current setup**. Each saved arrangement is a row of
+**View** under **Panel setups**: click it to restore it, or use
+**View > Delete setup** to remove it. **View > Reset to default** returns to the
+layout of a new window: closed, moved, floating, folded and resized cards all go back.
 
 The saved arrangement keeps open panels, split sizes, tab order, active
 tabs, collapsed panels and floating-window positions.
@@ -161,10 +162,9 @@ tabs, collapsed panels and floating-window positions.
 You do not need a saved setup to keep the panels where you put them. When
 CamCraft closes, it keeps the arrangement of that moment, and the next
 start opens with it: a Properties pane that you moved to the left, under
-the Browser, is still there. **Open with the panels as they were at the
-last close** is on by default. Turn it off to start with the default
-layout. A reset (**Reset layout**, or **Reset to default** in this
-window) before you close gives the default layout at the next start. If
+the Browser, is still there. **View > Open as at the last close** is on by default (the switch
+"Open with the panels as they were at the last close"). Turn it off to start
+with the default layout. A reset (**View > Reset to default**) before you close gives the default layout at the next start. If
 the arrangement of the last close cannot be read, the last setup you
 saved or loaded is used, else the default layout, and the status line
 says why.
