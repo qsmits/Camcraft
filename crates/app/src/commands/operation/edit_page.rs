@@ -95,10 +95,19 @@ impl EditOperationPage {
         let (mut next, now) = match first {
             // A new tool can need the new numbers first (a narrower slot, then
             // its cutter), and they land once more over the tool's own feeds.
+            // Both orders refused: neither reason is right alone (#9203). The
+            // retry puts the drafted numbers in first, so a refusal after its
+            // first part is judged against the drafted numbers and wins; one
+            // at its first part is judged against the stored cutter and the
+            // first order's reason stays.
             Err(why) if edit.links() && edit.cut() => {
-                let second = Self::run(world, name, edit, &[Part::Cut, Part::Links, Part::Cut, Part::Rest]);
+                let second = Self::run_counted(world, name, edit, &[Part::Cut, Part::Links, Part::Cut, Part::Rest]);
                 put_back();
-                second.map_err(|_| why)?
+                match second {
+                    Ok(next) => next,
+                    Err((again, done)) if done > 0 => return Err(again),
+                    Err(_) => return Err(why),
+                }
             }
             other => other?,
         };
@@ -114,12 +123,17 @@ impl EditOperationPage {
     }
 
     fn run(world: &World, name: &str, edit: &PageEdit, order: &[Part]) -> Result<(Operation, OpenFeeds), CommandError> {
-        for part in order {
-            Self::part(world, name, edit, *part)?;
+        Self::run_counted(world, name, edit, order).map_err(|(why, _)| why)
+    }
+
+    /// [`Self::run`] that also says how many parts had landed when one was refused.
+    fn run_counted(world: &World, name: &str, edit: &PageEdit, order: &[Part]) -> Result<(Operation, OpenFeeds), (CommandError, usize)> {
+        for (done, part) in order.iter().enumerate() {
+            Self::part(world, name, edit, *part).map_err(|why| (why, done))?;
         }
         model::find_by_name(world, name)
             .and_then(|e| Some((model::stored_operation_of(world, &e)?, open_feeds::of(world, &e))))
-            .ok_or_else(|| CommandError::NotFound(name.to_owned()))
+            .ok_or_else(|| (CommandError::NotFound(name.to_owned()), order.len()))
     }
 
     fn part(world: &World, name: &str, edit: &PageEdit, part: Part) -> Result<(), CommandError> {
