@@ -29,20 +29,17 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
 (Cmd+N, Cmd+O and so on): CamCraft binds them to the command key there.
 
 - **The application bar** is the dark strip at the very top. At its left it
-  has the CamCraft name and the menus **File**, **Edit**, **View**,
-  **Operations**, **Window** and **Help**; then the quick actions **Save**,
+  has the CamCraft name and the menus **File** and **View**; then the quick actions **Save**,
   **Undo** and **Redo**, the **Home** button (the start page, below) and a tab
   for the open document with a close button. At its right are **Donate**,
   **Feedback**, **Help** and **Settings**. Each menu is built from the same
   command table as the ribbon, so a command is on one menu only, and a row that
   opens a dialog ends with "…". **File** also lists the recent projects (**Open
-  recent**) and models (**Import recent**). **Operations** lists Setup, Stock and Origin,
-  one submenu for each operation section, Generate, and Simulate, Paths and
-  Deviate. **View** has the **Panels** submenu (show or hide the browser,
-  properties and AI Chat panes, fold the ribbon, panel setups, reset layout) and the
-  **Theme** submenu (the themes, **Browse…** and the colour-vision modes).
-  When the window is too narrow, the menus that do not fit move behind a
-  **More** menu.
+  recent**) and models (**Import recent**). **View** stands beside **File**: a
+  row for each card (Browser, Properties, AI Chat), **Ribbon**, the group
+  **Debug** (Operation graph, Debug info) and the group **Panel setups** (each
+  saved setup by name, **Save current setup…**, **Delete setup**, **Open as at
+  the last close**, **Reset to default**). The themes are in **Settings > Appearance**.
 - **The ribbon** is a card under the application bar: one row of buttons with
   their names. It has no tabs. The machine of the active setup decides what is
   in it, so it stays the same while you select operations.
@@ -69,7 +66,7 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     menu of that group makes another setup active.
   - In a narrow window the last groups move into the **»** menu at the end of
     the row; no command is dropped.
-  - **View > Panels > Ribbon** folds the ribbon to the names of its groups, so
+  - **View > Ribbon** folds the ribbon to the names of its groups, so
     that the view gains the room. Each name still opens its menu. **Open
     ribbon** brings the buttons back. CamCraft keeps the choice for the next
     start.
@@ -133,7 +130,7 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
 The browser, the properties pane and the other panes are cards with rounded
 corners, a small gap between them and a soft shadow. The workspace runs on
 SolidCraft's panel host: you can open, close, fold, resize, stack and float
-a card, and save the layout as a panel setup (**View > Panels**). Panel setups
+a card, and save the layout as a panel setup (**View > Save current setup…**). Panel setups
 saved by an older build are converted when they load. A setup that cannot be
 converted is refused by name and the default layout stays; loading never
 rewrites the saved file, so an older build can still read it.
@@ -151,7 +148,7 @@ view. A fold is a view state: it is not a command and adds nothing to Undo.
   holds **Display** and, by default, the view controls: the front, top,
   right and isometric views, orbit, pan, zoom and fit all. Toolpaths and
   the wireframe switch are not on the default bar. Show the toolpaths with
-  **Operations > Paths**, and pick the wireframe look
+  the command search (**S**, "Paths") or a **Paths** button, and pick the wireframe look
   in the Display menu, under **Display mode**. You can put both buttons
   back on the bar. Right-click the toolbar, or open
   **Settings > Viewport toolbar**, to add a button (other views,
@@ -304,9 +301,7 @@ reader or an automated test can name them.
 
 The theme list on the **Appearance** page of **Settings** has **Dark** and
 **Light** first, then the built-in themes of SolidCraft's look, such as
-Nord, Gruvbox, Tokyo Night and SolidCraft 95. The short theme list
-(**View > Theme**) ends in **More themes…**,
-which opens that page. A theme changes the windows, menus and panels; the
+Nord, Gruvbox, Tokyo Night and SolidCraft 95. A theme changes the windows, menus and panels; the
 3D view keeps the ground of Dark or Light, so toolpaths, moves and
 warnings read the same in every theme. **Browse…** loads a theme file in
 CamCraft's own format or in SolidCraft's theme format. A theme that the

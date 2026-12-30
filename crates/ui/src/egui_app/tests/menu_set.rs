@@ -14,13 +14,14 @@ fn button(h: &H, label: &str) -> bool {
     h.query_all_by_role_and_label(Role::Button, label).count() > 0
 }
 
-/// File remains the only top-level menu in the application bar.
+/// File and View are the only top-level menus in the application bar.
 #[test]
-fn the_application_bar_has_only_the_file_menu() {
+fn the_application_bar_has_only_the_file_and_view_menus() {
     let mut h = shell_harness();
     h.run_steps(3);
     assert!(button(&h, panes::FILE_MENU), "File stays in the title bar");
-    for title in ["Edit", "View", "Operations", "Window", "Help"] {
+    assert!(button(&h, panes::VIEW_MENU), "View stands beside File (#9758)");
+    for title in ["Edit", "Operations", "Window", "Help"] {
         assert!(
             h.query_by_role_and_label(Role::Button, &format!("{title} menu")).is_none(),
             "{title} is not a top-level menu"
@@ -52,12 +53,12 @@ fn every_command_in_the_table_appears_in_exactly_one_menu() {
 /// The removed View menu no longer duplicates the controls that remain in
 /// command search and the ribbon.
 #[test]
-fn view_commands_stay_indexed_without_a_top_level_view_menu() {
+fn view_commands_stay_indexed_with_the_view_menu_in_the_bar() {
     let mut h = shell_harness();
     h.run();
     assert!(
-        h.query_by_role_and_label(Role::Button, "View menu").is_none(),
-        "View is not painted in the bar"
+        h.query_by_role_and_label(Role::Button, "View menu").is_some(),
+        "View is in the bar (#9758)"
     );
     assert!(
         panes::search_hits(&h.state().state, "toggle projection")
@@ -128,7 +129,6 @@ fn settings_remains_reachable_without_the_view_menu() {
     h.get_by_role_and_label(Role::Button, super::super::settings_drop::SETTINGS).click();
     h.run_steps(3);
     assert!(h.state().state.settings.open, "Settings opens its full theme list");
-    assert!(h.query_by_role_and_label(Role::Button, "View menu").is_none());
 }
 
 /// The submenu rows follow the "…" rule too: Panel setups and Browse open a

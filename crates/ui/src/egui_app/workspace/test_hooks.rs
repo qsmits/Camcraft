@@ -220,6 +220,17 @@ impl Workspace {
         self.act(vec![Mutation::SetColumnWidth { column, width }]);
     }
 
+    /// The landing that the drag in progress shows (#9758): its outline.
+    /// `None` while no card is dragged.
+    pub(crate) fn drag_preview(&self) -> Option<Rect> {
+        self.engine.as_ref()?.frame()?.preview.as_ref().map(|p| egui_rect(p.bounds))
+    }
+
+    /// What the drag in progress would do on release, as the host names it.
+    pub(crate) fn drag_landing(&self) -> Option<String> {
+        self.engine.as_ref()?.frame()?.preview.as_ref().map(|p| format!("{:?} rejected: {:?}", p.destination, p.rejection))
+    }
+
     /// Whether a card's actions menu stood open in the last frame.
     pub(crate) fn menu_open(&self) -> bool {
         self.engine.as_ref().and_then(|e| e.frame()).is_some_and(|f| f.menu_bounds.is_some())

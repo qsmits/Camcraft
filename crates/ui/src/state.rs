@@ -1430,10 +1430,6 @@ pub struct State {
     /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
     /// phase-1 kinds. A per-user preference, off (v1) by default.
     pub debug_v2_paths: bool,
-    /// #7534: "DEBUG Operation graph" - lists the Operation graph panel
-    /// under View > Panels. A per-user preference, off by default; while it
-    /// is off the panel is not built and its row is not listed.
-    pub debug_op_graph: bool,
     /// #853 Part 2: the interface language (`None` follows the system locale).
     /// View state: worn this session, written back on a deliberate pick.
     pub language: Option<camcraft_i18n::Lang>,
