@@ -77,7 +77,6 @@ pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
     }
     units::row(ui, state);
     super::settings_planner::row(ui, state);
-    super::settings_planner::graph_row(ui, state);
     #[cfg(not(target_arch = "wasm32"))]
     cadmpeg::row(ui, state);
 }

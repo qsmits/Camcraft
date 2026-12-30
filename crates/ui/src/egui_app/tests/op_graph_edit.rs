@@ -27,9 +27,7 @@ pub(super) fn graph(state: crate::state::State) -> Harness<'static, crate::state
 }
 
 fn state() -> crate::state::State {
-    let mut s = opened(pocket(camcraft_app::machining3d::Entry3D::Plunge));
-    s.debug_op_graph = true;
-    s
+    opened(pocket(camcraft_app::machining3d::Entry3D::Plunge))
 }
 
 fn live(state: &crate::state::State) -> camcraft_app::schema::Operation {

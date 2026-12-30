@@ -142,7 +142,6 @@ impl State {
             check_for_updates: true,
             regenerate_linked: false,
             debug_v2_paths: false,
-            debug_op_graph: false,
             language: None,
             language_pinned: false,
             op_graph_layout: crate::egui_app::operation_graph::Layout::default(),

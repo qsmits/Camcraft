@@ -48,6 +48,8 @@ pub(in crate::egui_app) const HIDE_DONATE: &str = "Hide Donate";
 pub(in crate::egui_app) const FILE_MENU: &str = "File menu";
 
 const DONATE_ID: &str = "donate";
+/// A bar narrower than this shows the Donate pill without its label.
+const NARROW_BAR: f32 = 900.0;
 
 /// From the kit's File text to the right edge of its button: its padding
 /// (8) and the layout gap (4) that the kit puts before the next item.
@@ -135,7 +137,9 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     let mut pills = Vec::new();
     let has_font = has_name_font(ui.ctx());
     if !donate_hidden(ui.ctx()) {
-        pills.push(donate_pill(pal, has_font));
+        // The View menu takes room at the left: under 900 points the pill is its
+        // heart alone (its name stays), so that the document tabs keep theirs.
+        pills.push(donate_pill(pal, has_font && rect.width() >= NARROW_BAR));
     }
     let file_id = file_popup_id(ui);
     let layout = kit_layout();
@@ -176,6 +180,8 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
         .fold(out.tabs_end.min(out.controls_left), f32::min);
     let right = right - pal.item_spacing_x;
     let from = out.tabs_start + (MENU_GAP - FILE_TAIL - MENU_PAD).max(0.0);
+    // #9758: the text menus (View) stand right of File; the app's row starts after it.
+    let from = from.max(super::app_bar_view::menu_buttons(ui, state, out.file) + (MENU_GAP - FILE_TAIL - MENU_PAD).max(0.0));
     if right > from {
         start_row(ui, state, pal, icons, title_bar.content, from, right);
     }
@@ -225,12 +231,16 @@ fn file_popup_id(ui: &Ui) -> Id {
     ui.scope_id().with("camcraft-file-menu")
 }
 
+pub(super) fn menu_popup_id(ui: &Ui, key: &str) -> Id {
+    ui.scope_id().with(("camcraft-bar-menu", key))
+}
+
 fn help_popup_id(ui: &Ui) -> Id {
     ui.scope_id().with("camcraft-help-menu")
 }
 
 /// Whether the bar's menu `id` is open: view state, kept for one context.
-fn bar_menu_open(ctx: &egui::Context, id: Id) -> bool {
+pub(super) fn bar_menu_open(ctx: &egui::Context, id: Id) -> bool {
     ctx.data(|d| d.get_temp::<bool>(id.with("open"))).unwrap_or(false)
 }
 
@@ -263,7 +273,7 @@ fn help_menu(ui: &Ui, state: &mut State, bar: Rect, at: Option<f32>) {
 /// while it is open, its pick run by `Rows::run`. `toggle` is the press of
 /// its button this frame; the popup closes on a pick, Escape or a press
 /// outside it.
-fn bar_menu(ui: &Ui, state: &mut State, id: Id, anchor: Rect, toggle: bool, build: impl FnOnce(&mut Rows, &State) -> Vec<solidcraft_ui_kit::Item>) {
+pub(super) fn bar_menu(ui: &Ui, state: &mut State, id: Id, anchor: Rect, toggle: bool, build: impl FnOnce(&mut Rows, &State) -> Vec<solidcraft_ui_kit::Item>) {
     let ctx = ui.ctx();
     let open = bar_menu_open(ctx, id) != toggle;
     ctx.data_mut(|d| d.insert_temp(id.with("open"), open));

@@ -1,4 +1,4 @@
-//! The rows of View > Panels: the panel toggles, the Panel setups row and
+//! The rows of the View menu (#9758): the panel toggles, the Panel setups row and
 //! Reset layout. A row only files a `LayoutRequest`; the workspace seam (`egui_app::workspace`, #5228)
 //! carries it out. The viewport is permanent; the browser and the
 //! properties pane may close, and a row reopens them at their default
@@ -81,9 +81,9 @@ mod kit_section_tests;
 
 use crate::state::Panel;
 
-// -------------------------------------------------------- View > Panels
+// -------------------------------------------------------- The View menu
 
-/// One row of View > Panels.
+/// One row of the View menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ViewRow {
     /// Listed, always checked, inert: the viewport cannot close.
@@ -114,10 +114,4 @@ pub(crate) fn row_label(r: ViewRow) -> &'static str {
         ViewRow::Setups => "Panel setups...",
         ViewRow::Reset => "Reset layout",
     }
-}
-
-/// #7534: whether `row` is listed. The Operation graph row is listed only
-/// while the "DEBUG Operation graph" setting is on; each other row always.
-pub(crate) fn listed(row: ViewRow, debug_op_graph: bool) -> bool {
-    debug_op_graph || row != ViewRow::Panel(Panel::OperationGraph)
 }

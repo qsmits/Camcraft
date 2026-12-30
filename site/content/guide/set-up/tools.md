@@ -13,8 +13,8 @@ holder, speed and feed values. Choose **Add tool** to save it.
 
 **Tools** opens the separate **Tool library** window, not a dock pane.
 You can keep it open beside the viewport while Properties shows another
-subject. The old Tool library dock tab is gone. **View > Tool library…**
-also opens the window. On **Cutting tools**, choose **Document** for the
+subject. The old Tool library dock tab is gone. The command search
+(key **S**, text "Tools") also opens the window. On **Cutting tools**, choose **Document** for the
 job's tools or **Catalog** for built-in tools. Tool type and name filters
 apply to both sources. **My library** shows your own tool components (see
 [Tool components and stacks](#tool-components-and-stacks)).

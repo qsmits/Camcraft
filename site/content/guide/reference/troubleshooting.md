@@ -705,7 +705,7 @@ and does not stay at copying. The complete text report is kept.
 
 ## AI Chat connection settings
 
-Open **AI Chat** from **View > Panels**. Choose a **Provider** and a
+Open **AI Chat** from **View**. Choose a **Provider** and a
 **Model**. Desktop builds support Anthropic, OpenAI (ChatGPT models),
 Gemini, and Ollama. All local panel presets use Ollama. The panel has
 no endpoint field. For other runtimes and external agents, see the

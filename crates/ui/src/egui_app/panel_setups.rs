@@ -36,9 +36,6 @@ fn panels(ui: &mut egui::Ui, state: &mut State) {
     ui.label("Shown");
     for row in layout::ROWS {
         let ViewRow::Panel(p) = row else { continue };
-        if !layout::listed(row, state.debug_op_graph) {
-            continue;
-        }
         let mut open = state.panels_open.get(p);
         if ui.checkbox(&mut open, layout::row_label(row)).changed() {
             state.layout_request = Some(LayoutRequest::Toggle(p));

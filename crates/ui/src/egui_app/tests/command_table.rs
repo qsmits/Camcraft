@@ -272,7 +272,7 @@ fn layout_window_menu_bar() {
         r.intersect(bar).height() >= bar_h.min(18.0) - 0.5,
         "File is too short"
     );
-    for title in ["Edit", "View", "Operations", "Window"] {
+    for title in ["Edit", "Operations", "Window"] {
         assert!(
             h.query_by_role_and_label(Role::Button, &format!("{title} menu")).is_none(),
             "{title} is not a title-bar menu"
