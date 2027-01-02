@@ -88,6 +88,14 @@ skill and this layer disagree, this layer is correct.
     - An outside PR has no quick gate record. Its author's own table is
       data. The reviewer runs the quick plan of an outside PR itself, on
       each head that needs a run.
+    - **Until the tag `v0.35.0` exists** (the maintainer, 2027-01-02), a
+      reviewer does not need to run the quick plan of an outside PR that
+      will ride in a train. The green Wide run of that train stands in
+      place of it. The reviewer still reads the whole diff, and runs the
+      pinning tests, its own mutation, clippy on the touched crates, the
+      example catalogue, and each step of the quick plan for a binary of
+      `SLOW_BINARIES`. The row of the quick plan names this rule in place
+      of a result. An outside PR that merges alone needs the quick plan.
     - The reviewer reads a record that counts and names it in its table.
       It does not run the touched test binaries again, except each step
       of the quick plan for a binary of `SLOW_BINARIES`
