@@ -414,9 +414,15 @@ skill and this layer disagree, this layer is correct.
     conditions 1 to 5.
   - A train has at most 20 riders. A train with one PR under the safety
     floor or one `P1` PR is a safety train: each of its riders is under
-    the safety floor or `P1`, and it has at most 8 riders. Until the tag
-    `v0.35.0` exists, a safety train has at most 16 riders (the maintainer,
-    2027-01-02).
+    the safety floor or `P1`, and it has at most 8 riders.
+  - **Large trains until the tag `v0.35.0` exists** (the maintainer,
+    2027-01-02). Each train has at most 30 riders, and a safety train can
+    also carry PRs that are not under the safety floor. A PR can be put in
+    the train while its audit or its council vote is open, when it passes
+    each other part of conditions 1 to 5. The Wide run and these checks
+    then run at the same time. The train merges only when each rider
+    passes conditions 1 to 5. If a rider does not pass, the builder builds
+    the train again without it.
   - The merger puts PRs of one area in one train where it can: the same
     crate, or the same part of `site/` or `docs/`. It does not wait for
     more riders.

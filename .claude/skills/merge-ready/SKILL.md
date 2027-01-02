@@ -439,7 +439,7 @@ more PRs of wave 1 can merge. Read those rules; this block has the commands
 only.
 
 ```bash
-# 1. riders: each passes conditions 1 to 5 on its exact head; at most 20, a safety train at most 8 (16 until the tag v0.35.0)
+# 1. riders: each passes conditions 1 to 5 on its exact head; at most 20, a safety train at most 8 (until the tag v0.35.0: at most 30, see **Large trains** in merge.md)
 cargo xtask merge-plan --check <N> <N> ...          # the order and the compile check
 # 2. build, in a worktree, never in the main checkout
 git fetch origin
