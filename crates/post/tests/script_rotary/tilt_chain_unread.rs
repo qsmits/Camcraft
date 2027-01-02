@@ -125,6 +125,115 @@ fn a_reversed_line_beside_a_rotary_that_cannot_be_read_is_refused() {
 }
 
 #[test]
+fn a_reversed_b_line_turned_by_the_second_solution_is_refused_after_upright() {
+    let mut m = table_under_head(Some([1.0, 0.0, 0.0]), Some([0.0, -1.0, 0.0]));
+    m.axes.iter_mut().find(|x| x.rotary && x.name == "A").expect("A").travel = Some((-30.0, 180.0));
+    m.axes.iter_mut().find(|x| x.rotary && x.name == "B").expect("B").travel = None;
+
+    let stream = "\
+PARAM ClearancePlane 20\n\
+TOOL 1 T1\n\
+PARAM SpindleSpeed 6000\n\
+SECTION\n\
+Rapid X 0 Y 0 Z 20000 A 0 B 0 C 0\n\
+Feed X 10000 Y 0 Z 0 F 300000 A -60000 B 0 C 0\n\
+ENDSECTION\n";
+    for cps in POSTS {
+        let out = engine::run_with(&read(cps), &mirror(&m), stream, &serde_json::json!({ "rotaryBrake": true })).expect("post");
+        assert_eq!(out.warnings.len(), 1, "{cps}: {:?}\n{}", out.warnings, out.program);
+        assert!(out.warnings[0].contains("turns rotary B, stated along -Y"), "{cps}: {:?}", out.warnings);
+        let angles = posted_angles(&out.program);
+        assert!(angles.iter().all(|&(a, b)| a.abs() < 1e-6 && b.abs() < 1e-6), "{cps}: {angles:?}\n{}", out.program);
+    }
+
+    let at = |x| Point3 { x, y: 0.0, z: 0.0 };
+    let path = Toolpath::new(vec![
+        Move::new(MoveKind::Rapid, at(0.0), at(0.0), None).with_axis(pose_axis(0.0, 0.0)),
+        Move::new(MoveKind::Feed, at(0.0), at(10.0), Some(100.0)).with_axis(pose_axis(-60.0, 0.0)),
+    ]);
+    let mut out = MachineCheck::default();
+    out.check_path(&m, None, &path, [0.0; 3], [false; 3], false);
+    assert_eq!(out.problems.len(), 1, "{:?}", out.problems);
+    assert!(out.problems[0].contains("turns rotary B, stated along -Y"), "{:?}", out.problems);
+
+    // Keeping B at zero on the same machine keeps its verdict.
+    holds(&m, (30.0, 0.0), (30.0, 0.0));
+}
+
+#[test]
+fn a_broken_cut_turning_reversed_b_still_stops_posting_without_a_program() {
+    let mut m = table_under_head(Some([1.0, 0.0, 0.0]), Some([0.0, -1.0, 0.0]));
+    m.axes.iter_mut().find(|x| x.rotary && x.name == "A").expect("A").travel = Some((-30.0, 180.0));
+    m.axes.iter_mut().find(|x| x.rotary && x.name == "B").expect("B").travel = None;
+
+    let stream = "\
+PARAM ClearancePlane 20\n\
+TOOL 1 T1\n\
+PARAM SpindleSpeed 6000\n\
+SECTION\n\
+Rapid X 0 Y 0 Z 20000 A 0 B 0 C 0\n\
+Feed X 0 Y 0 Z 0 F 300000 A 20000 B 0 C 0\n\
+Feed X 10000 Y 0 Z 0 F 300000 A -60000 B 0 C 0\n\
+Feed X 20000 Y 0 Z 0 F 300000 A 25000 B 0 C 0\n\
+ENDSECTION\n";
+    for cps in POSTS {
+        let err = engine::run_with(&read(cps), &mirror(&m), stream, &serde_json::json!({ "rotaryBrake": true }))
+            .expect_err("broken cut must throw and write no program");
+        assert!(format!("{err:?}").contains("tilted cut has no continuous A/B joint branch"), "{cps}: {err:?}");
+    }
+
+    let at = |x| Point3 { x, y: 0.0, z: 0.0 };
+    let path = Toolpath::new(vec![
+        Move::new(MoveKind::Feed, at(0.0), at(10.0), Some(100.0)).with_axis(pose_axis(20.0, 0.0)),
+        Move::new(MoveKind::Feed, at(10.0), at(20.0), Some(100.0)).with_axis(pose_axis(-60.0, 0.0)),
+    ]);
+    let mut out = MachineCheck::default();
+    out.check_path(&m, None, &path, [0.0; 3], [false; 3], false);
+    assert!(out.problems.iter().any(|p| p.contains("tilted cut has no continuous A/B joint branch")), "{:?}", out.problems);
+}
+
+#[test]
+fn a_reversed_a_line_turned_by_the_second_solution_is_refused_in_posts() {
+    let mut m = table_under_head(Some([-1.0, 0.0, 0.0]), Some([0.0, 1.0, 0.0]));
+    m.axes.iter_mut().find(|x| x.rotary && x.name == "A").expect("A").travel = None;
+    m.axes.iter_mut().find(|x| x.rotary && x.name == "B").expect("B").travel = Some((-90.0, 90.0));
+
+    let stream = "\
+PARAM ClearancePlane 20\n\
+TOOL 1 T1\n\
+PARAM SpindleSpeed 6000\n\
+SECTION\n\
+Rapid X 0 Y 0 Z 20000 A 0 B 0 C 0\n\
+Feed X 0 Y 0 Z 0 F 300000 A 0 B 20000 C 0\n\
+Feed X 10000 Y 0 Z 0 F 300000 A 0 B 120000 C 0\n\
+ENDSECTION\n";
+    for cps in POSTS {
+        let out = engine::run_with(&read(cps), &mirror(&m), stream, &serde_json::json!({ "rotaryBrake": true })).expect("post");
+        assert_eq!(out.warnings.len(), 1, "{cps}: {:?}\n{}", out.warnings, out.program);
+        assert!(out.warnings[0].contains("turns rotary A, stated along -X"), "{cps}: {:?}", out.warnings);
+        let angles = posted_angles(&out.program);
+        assert!(angles.iter().any(|&(a, b)| a.abs() < 1e-6 && (b - 20.0).abs() < 1e-3), "{cps}: {angles:?}\n{}", out.program);
+        assert!(angles.iter().all(|&(a, b)| a.abs() < 1e-6 && (b.abs() < 1e-6 || (b - 20.0).abs() < 1e-3)), "{cps}: {angles:?}\n{}", out.program);
+    }
+
+    let at = |x| Point3 { x, y: 0.0, z: 0.0 };
+    let path = Toolpath::new(vec![
+        Move::new(MoveKind::Feed, at(0.0), at(10.0), Some(100.0)).with_axis(pose_axis(0.0, 20.0)),
+        Move::new(MoveKind::Feed, at(10.0), at(20.0), Some(100.0)).with_axis(pose_axis(0.0, 120.0)),
+    ]);
+    let mut out = MachineCheck::default();
+    out.check_path(&m, None, &path, [0.0; 3], [false; 3], false);
+    assert_eq!(out.problems.len(), 1, "{:?}", out.problems);
+    assert!(out.problems[0].contains("turns rotary A, stated along -X"), "{:?}", out.problems);
+
+    // Pose A180 B0 resolves to second solution [0, 180] and keeps A at zero.
+    let mut bounded = table_under_head(Some([-1.0, 0.0, 0.0]), Some([0.0, 1.0, 0.0]));
+    bounded.axes.iter_mut().find(|x| x.rotary && x.name == "A").expect("A").travel = Some((-90.0, 90.0));
+    bounded.axes.iter_mut().find(|x| x.rotary && x.name == "B").expect("B").travel = Some((-180.0, 180.0));
+    holds(&bounded, (180.0, 0.0), (0.0, 180.0));
+}
+
+#[test]
 fn a_platter_about_z_is_left_to_the_post_that_solves_it() {
     // An A trunnion with a B platter about Z: the Haas post solves it by
     // itself, so the machine check does not refuse the pose for its lines.

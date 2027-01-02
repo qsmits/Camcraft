@@ -22,7 +22,7 @@
 //! kinematics of one pose is Craig ch. 3-4: the two solutions of a
 //! wrist, and the singular pose where the outer joint is free.
 
-use super::tilt_unread::{NOT_FINITE, Unread, along, line_of, named, reversed};
+use super::tilt_unread::{NOT_FINITE, Unread, along, check_reversed, line_of, named};
 use serde_json::Value;
 
 /// Below this, an angle (degrees) or a component is zero.
@@ -347,61 +347,67 @@ impl Chain {
         }
         // Use the same input that the post reads after serialization.
         let [a, b, c] = letters.map(lattice_angle);
-        for (r, v, k, axis) in [(ra, a, 0, "X"), (rb, b, 1, "Y")] {
-            if v.abs() > DUST && r.direction[k] < 0.0 {
-                return Err(reversed(&r.name, axis));
-            }
+        let step = solve_pair(ra, rb, [a, b, c], held, cut)?;
+        // #10321: check solved joints so a second or unwound solution cannot turn
+        // a -X/-Y rotary, without hiding a `Step::broken` hard stop behind it.
+        if step.broken.is_none() {
+            check_reversed(ra, rb, [step.joints[0], step.joints[1]])?;
         }
-        if rb.multi_turn && c.abs() <= DUST && tilt_nest(ra, rb) == TiltNest::Letters {
-            return Ok(unwound([a, b], held, cut));
-        }
-        let one_turn = a.abs() <= DUST || b.abs() <= DUST;
-        if a.abs() <= DUST && b.abs() <= DUST {
-            return Ok(same([a, b, c])); // upright: no branch to choose
-        }
-        match tilt_nest(ra, rb) {
-            TiltNest::Letters => return Ok(same([a, b, c])),
-            TiltNest::Unstated if one_turn => return Ok(same([a, b, c])),
-            TiltNest::Unstated => {
-                return Err("tilted move turns A and B - the machine file does not state which of the two rotaries carries the other, so their joint angles are unknown".to_owned());
-            }
-            TiltNest::AOuter if c.abs() > DUST => {
-                if one_turn {
-                    return Ok(same([a, b, c]));
-                }
-                return Err("tilted move turns A, B and C on a chain where A is the outer rotary - the joint angles of that pose are not solved".to_owned());
-            }
-            TiltNest::AOuter => {}
-        }
-        let first = principal(a, b);
-        let singular = (first[1].abs() - 90.0).abs() < 5e-4;
-        let candidates: Vec<[f64; 2]> = if singular {
-            // Any A gives the tool axis of B = +-90: keep the held A.
-            vec![[held.map_or(first[0], |h| h[0]), first[1]]]
-        } else {
-            vec![first, [lattice_angle(wrap(first[0] + 180.0)), lattice_angle(wrap(180.0 - first[1]))]]
-        };
-        let fits: Vec<[f64; 2]> = candidates.iter().copied().filter(|j| in_travel(ra, j[0]) && in_travel(rb, j[1])).collect();
-        let turn = |j: &[f64; 2], h: &[f64; 2]| (j[0] - h[0]).abs() + (j[1] - h[1]).abs();
-        let chosen = match (held, fits.first()) {
-            (_, None) => first,
-            (None, Some(j)) => *j,
-            (Some(h), Some(j)) => fits.iter().copied().fold(*j, |best, x| if turn(&x, &h) < turn(&best, &h) { x } else { best }),
-        };
-        let broken = held.filter(|_| cut).and_then(|h| {
-            let (da, db) = ((chosen[0] - h[0]).abs(), (chosen[1] - h[1]).abs());
-            let (letter, deg) = if da >= db { ("A", da) } else { ("B", db) };
-            (deg > CUT_TURN_MAX + axis_change(h, chosen) + 1e-9).then(|| {
-                format!(
-                    "tilted cut has no continuous A/B joint branch inside the rotary travel from A{} B{} to A{} B{} - rotary {letter} would turn {} deg inside the cut",
-                    h[0],
-                    h[1],
-                    chosen[0],
-                    chosen[1],
-                    lattice_angle(deg)
-                )
-            })
-        });
-        Ok(Step { joints: [chosen[0], chosen[1], c], letters: false, held: Some(chosen), broken })
+        Ok(step)
     }
+}
+
+fn solve_pair(ra: &Rotary, rb: &Rotary, [a, b, c]: [f64; 3], held: Option<[f64; 2]>, cut: bool) -> Result<Step, String> {
+    let same = |joints| Step { joints, letters: true, held, broken: None };
+    if rb.multi_turn && c.abs() <= DUST && tilt_nest(ra, rb) == TiltNest::Letters {
+        return Ok(unwound([a, b], held, cut));
+    }
+    let one_turn = a.abs() <= DUST || b.abs() <= DUST;
+    if a.abs() <= DUST && b.abs() <= DUST {
+        return Ok(same([a, b, c])); // upright: no branch to choose
+    }
+    match tilt_nest(ra, rb) {
+        TiltNest::Letters => return Ok(same([a, b, c])),
+        TiltNest::Unstated if one_turn => return Ok(same([a, b, c])),
+        TiltNest::Unstated => {
+            return Err("tilted move turns A and B - the machine file does not state which of the two rotaries carries the other, so their joint angles are unknown".to_owned());
+        }
+        TiltNest::AOuter if c.abs() > DUST => {
+            if one_turn {
+                return Ok(same([a, b, c]));
+            }
+            return Err("tilted move turns A, B and C on a chain where A is the outer rotary - the joint angles of that pose are not solved".to_owned());
+        }
+        TiltNest::AOuter => {}
+    }
+    let first = principal(a, b);
+    let singular = (first[1].abs() - 90.0).abs() < 5e-4;
+    let candidates: Vec<[f64; 2]> = if singular {
+        // Any A gives the tool axis of B = +-90: keep the held A.
+        vec![[held.map_or(first[0], |h| h[0]), first[1]]]
+    } else {
+        vec![first, [lattice_angle(wrap(first[0] + 180.0)), lattice_angle(wrap(180.0 - first[1]))]]
+    };
+    let fits: Vec<[f64; 2]> = candidates.iter().copied().filter(|j| in_travel(ra, j[0]) && in_travel(rb, j[1])).collect();
+    let turn = |j: &[f64; 2], h: &[f64; 2]| (j[0] - h[0]).abs() + (j[1] - h[1]).abs();
+    let chosen = match (held, fits.first()) {
+        (_, None) => first,
+        (None, Some(j)) => *j,
+        (Some(h), Some(j)) => fits.iter().copied().fold(*j, |best, x| if turn(&x, &h) < turn(&best, &h) { x } else { best }),
+    };
+    let broken = held.filter(|_| cut).and_then(|h| {
+        let (da, db) = ((chosen[0] - h[0]).abs(), (chosen[1] - h[1]).abs());
+        let (letter, deg) = if da >= db { ("A", da) } else { ("B", db) };
+        (deg > CUT_TURN_MAX + axis_change(h, chosen) + 1e-9).then(|| {
+            format!(
+                "tilted cut has no continuous A/B joint branch inside the rotary travel from A{} B{} to A{} B{} - rotary {letter} would turn {} deg inside the cut",
+                h[0],
+                h[1],
+                chosen[0],
+                chosen[1],
+                lattice_angle(deg)
+            )
+        })
+    });
+    Ok(Step { joints: [chosen[0], chosen[1], c], letters: false, held: Some(chosen), broken })
 }

@@ -11,7 +11,7 @@
 //! chain of `cl::tilt_chain` (J. J. Craig, "Introduction to Robotics",
 //! ch. 2-4).
 
-use super::tilt_chain::{DUST, lattice_angle, num};
+use super::tilt_chain::{DUST, Rotary, lattice_angle, num};
 use serde_json::Value;
 
 pub(super) const NOT_FINITE: &str = "tilted move has a non-finite pose angle";
@@ -47,6 +47,16 @@ pub(super) fn reversed(name: &str, axis: &str) -> String {
     format!(
         "tilted move turns rotary {name}, stated along -{axis} in a two-rotary tilt chain - the post writes the pose angle unnegated, so the machine would turn the other way"
     )
+}
+
+/// Refuse solved `[A, B]` joint angles that turn a rotary stated along `-X` or `-Y`.
+pub(super) fn check_reversed(ra: &Rotary, rb: &Rotary, joints: [f64; 2]) -> Result<(), String> {
+    for (r, v, k, axis) in [(ra, joints[0], 0, "X"), (rb, joints[1], 1, "Y")] {
+        if v.abs() > DUST && r.direction[k] < 0.0 {
+            return Err(reversed(&r.name, axis));
+        }
+    }
+    Ok(())
 }
 
 /// The A and the B of a machine whose joint angles cannot be solved.
